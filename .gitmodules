@@ -1,0 +1,3 @@
+[submodule "firmware/xiaozhi-esp32"]
+	path = firmware/xiaozhi-esp32
+	url = https://github.com/xujingguo58/xiaozhi-esp32.git

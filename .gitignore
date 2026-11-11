@@ -1,0 +1,10 @@
+.DS_Store
+.toolchains/
+.env
+.env.*
+!.env.example
+*.log
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
