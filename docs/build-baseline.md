@@ -61,7 +61,7 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 
 ## 本次结果与设备状态
 
-- 已新增 `main/boards/lckfb/szpi-esp32s3/config-livis.json`，以中文 MultiNet 7 识别 `li wei si`，显示 `Livis`，阈值 20%。此配置已在固件子模块本地分支 `livis-wake-word` 提交，尚未推送到 GitHub；推送后其他设备才可取得该提交。使用 `python scripts/build.py lckfb/szpi-esp32s3 --config config-livis.json --name lichuang-dev` 构建。此版本编译并写入校验成功；用户反馈唤醒效果不错。原“你好小智”不是此版本的主要唤醒方式。
+- 使用 `main/boards/lckfb/szpi-esp32s3/livis.json` 以中文 MultiNet 7 识别 `li wei si`，显示 `Livis`，当前阈值 15%。文件由 `config-livis.json` 改名，避免与上游板型配置扫描冲突。使用 `python scripts/build.py lckfb/szpi-esp32s3 --config livis.json --name lichuang-dev` 构建。15% 版本已写入并校验；原“你好小智”不是此版本的主要唤醒方式。
 - 2026-11-11 构建成功；`xiaozhi.bin` 大小 `0x2b9bd0` 字节，最小应用分区剩余 `0x136430` 字节（31%）。
 - 已按上游生成的 `build/flash_args` 将固件写入设备，写入校验通过并重启。串口当时为 `/dev/cu.usbmodem12301`，重新连接后名称可能变化。
 - 重启后短时监听串口未收到输出；**尚未确认程序、显示、音频、联网或官方公版服务正常运行**。先查看屏幕及设备状态并进一步诊断。
