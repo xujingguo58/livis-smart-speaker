@@ -66,5 +66,6 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 - 已按上游生成的 `build/flash_args` 将固件写入设备，写入校验通过并重启。串口当时为 `/dev/cu.usbmodem12301`，重新连接后名称可能变化。
 - 重启后短时监听串口未收到输出；**尚未确认程序、显示、音频、联网或官方公版服务正常运行**。先查看屏幕及设备状态并进一步诊断。
 - 本次解析的第三方组件版本及构建环境未整理成独立锁定方案，后续重新解析可能产生不同结果；需在长期复现前进一步固定和验证。
+- 2026-11-12 在 `livis.json` 追加 `CONFIG_BT_ENABLED`/`CONFIG_BT_NIMBLE_ENABLED`（NimBLE host 任务栈 5120）后构建成功；`xiaozhi.bin` 为 `0x30f480` 字节，最小应用分区剩余约 0xe0b80 字节（22%）。软件共存 `CONFIG_ESP_COEX_SW_COEXIST_ENABLE` 在 Wi-Fi 与 BT 同开时默认启用。该版本尚未刷写设备，BLE 内存占用与语音会话共存待实机验证。
 
 刷写会改变设备上的固件和分区数据，应根据用户当前任务、实际板型及备份需要决定；本记录不是后续自动刷写的授权。

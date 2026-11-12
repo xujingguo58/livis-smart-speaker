@@ -71,7 +71,7 @@ Quota 消息 v1：
 - **sdkconfig：** `CONFIG_BT_ENABLED=y`、`CONFIG_BT_NIMBLE_ENABLED=y`、`CONFIG_ESP_COEX_SW_COEXIST=y`（WiFi+BLE 软件共存；语音流量的空口竞争可忽略——每 5 分钟一次百字节写入）。
 - **主机测试：** 解析函数为纯函数，按 `firmware/tests` 现有 host-test 模式补用例（正常载荷、越界百分比、坏 JSON、未知 `k`）。
 
-待实测：NimBLE 常驻约增 25–35KB 内部 RAM 与 ~90KB flash，S3 有 PSRAM、大缓冲不在内部 RAM，理论无压力；需在语音会话进行中执行一次 BLE 写入，串口记录 `heap_caps_get_free_size(MALLOC_CAP_INTERNAL)` 前后值确认。
+待实测：2026-11-12 编译验证通过，NimBLE 全量（host、控制器、软件共存、bond 存储）使 `xiaozhi.bin` 从 `0x2b9bd0` 增至 `0x30f480`（约 +341KB），应用分区余量由 31% 降至 22%；内部 RAM 影响仍需在语音会话进行中执行一次 BLE 写入，串口记录 `heap_caps_get_free_size(MALLOC_CAP_INTERNAL)` 前后值确认。
 
 ## 7. Mac 侧落地（主仓库）
 
