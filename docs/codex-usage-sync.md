@@ -86,7 +86,7 @@ tools/codex-ble-sync/
   com.xujingguo.livis-codex-ble.plist   # launchd：StartInterval=300、RunAtLoad
 ```
 
-- Python 3 + bleak，uv 建独立 venv；无状态单次运行，日志经 launchd `StandardOutPath` 落 `~/Library/Logs/`。
+- Python 3 + bleak，独立 venv；无状态单次运行，日志经 launchd `StandardOutPath` 落 `~/Library/Logs/livis-codex-ble.log`。常驻安装步骤（venv、终端首跑触发蓝牙授权、launchd 加载/验证/卸载）见 [tools/codex-ble-sync/README.md](../tools/codex-ble-sync/README.md)；装好后功能常驻（登录自启、每 5 分钟一轮、失败自愈），进程不驻留内存。真常驻进程（`KeepAlive` + 进程内循环）仅在将来接入事件类数据时再引入（§3 决策）。
 - **蓝牙隐私权限（TCC）：** 首次须从 Terminal 手动 `sync.py --once` 触发授权弹窗，之后再加载 launchd（直接被 launchd 拉起会静默失败）。
 - **bond 丢失：** 设备侧密钥不匹配时 macOS 报 CBError 14 "Peer removed pairing information"。blueutil 的 `--unpair` 为实验特性（本机实测删不掉），可靠做法是 系统设置 → 蓝牙 → Livis-xxxx → 忽略此设备，再重连即重新配对。
 - 推送周期 5 分钟：5 小时窗口 1% 粒度足够；单次余量骤降最多滞后 5 分钟。
