@@ -1,6 +1,6 @@
 # Codex 余量同步设计（Mac → ESP32，BLE）
 
-版本：v0.1｜日期：2026-11-12｜状态：设计定稿，未实现
+版本：v0.2｜日期：2026-11-12｜状态：固件与 Mac agent 已实现并实机验证
 
 ## 1. 目标与现状
 
@@ -37,6 +37,7 @@ ESP32-S3：NimBLE GATT Server（常广播）→ livis_ble.h 解析
 Codex 套餐余量（5 小时滚动窗口 + 每周窗口）**没有官方公开 API**，社区工具统一走 ChatGPT 内部接口：
 
 - 端点：`GET https://chatgpt.com/backend-api/codex/usage`（部分版本为 `rate_limits`），返回 `rate_limits.primary / secondary`，各含 `used_percent`、`window_minutes`（300 = 5h，10080 = 周）、`reset_at`。接口未公开、结构可能变化，解析收敛在 `usage.py` 单模块，形状不符整轮跳过。
+- 2026-11-12 实测响应为 `rate_limit.primary_window / secondary_window`，字段 `used_percent`、`limit_window_seconds`（18000/604800）、`reset_after_seconds`、`reset_at`；另有 `plan_type`、`credits` 等。**`reset_at` 陷阱**：服务器把它按本地墙钟当 epoch 编码（与真实 UTC epoch 差一个时区，实测差 8 小时），不能直接用；必须用 `reset_after_seconds` 加取数时刻自行计算。
 - 鉴权：读 `~/.codex/auth.json`（`access_token` JWT / `refresh_token` / `account_id`），请求带 `Authorization: Bearer` 与 `chatgpt-account-id`。本机 Codex 为 ChatGPT.app 捆绑 CLI（`/Applications/ChatGPT.app/Contents/Resources/codex-cli`），agent 不依赖 CLI 本体，仅读 auth.json。
 - 换算：剩余% = `100 - used_percent` 四舍五入到整数；重置时间透传 `reset_at` 的 epoch 秒。
 - 安全：auth.json 含长期凭证，agent 不打印、不外发，日志仅记百分比与耗时。
@@ -59,7 +60,9 @@ Quota 消息 v1：
 
 `t` 发送时刻、`f`/`w` 5 小时与每周剩余百分比（0–100）、`fr`/`wr` 重置 epoch 秒；固件忽略未知字段，百分比越界按既有 `SetQuota` 逻辑回退 `--`。设备名 `Livis-XXXX`（MAC 尾字节）。
 
-安全：NimBLE 开 bonding（LE Secure Connections，just-works），Quota 特征要求加密后可写；首次配对窗口理论上可被近处设备抢占，纯展示数据可接受，收紧手段（静态 PIN）列为二期。bond 存设备 NVS，常规 `idf.py flash` 不擦除，重刷不断链。
+安全：NimBLE 开 bonding（LE Secure Connections，just-works），Quota 特征要求加密后可写；首次配对窗口理论上可被近处设备抢占，纯展示数据可接受，收紧手段（静态 PIN）列为二期。bond 存设备 NVS，常规 `idf.py flash` 不擦除，重刷不断链。密钥分发必须同时含 ENC 与 ID（IRK/身份地址）：macOS 中央用轮换私有地址（RPA）重连，只换 LTK 时设备无法把新地址解析到旧 bond，第二次连接起即报 CBError 14（实测踩坑）。
+
+**时间域约定**：载荷 `t/fr/wr` 一律为真实 UTC epoch。设备侧系统时钟是"服务器 UTC + 时区偏移后当 UTC 用"（`ota.cc` 的配网/校时逻辑，全程未设 TZ），因此固件用 `设备当前时间 − t` 推出偏移，把所有载荷时间换算到设备时钟域后再渲染与做陈旧判断；这样 Mac 换时区也能自动正确，顺带修复了"陈旧检查恒差一个时区"的隐患。
 
 ## 6. 固件侧改动（fork 子模块内）
 
@@ -68,10 +71,10 @@ Quota 消息 v1：
 - **`livis_ble.h`（新建，header-only，风格对齐 `livis_feeds.h`）：** `class LivisBle { explicit LivisBle(LivisDisplay*); void Start(); }`。NimBLE 初始化与 GATT 注册、500ms 固定间隔广播（桌面供电）、写回调解析（cJSON 纯函数，含校验与 epoch → `重置 HH:MM` / `重置 周X HH:MM` 格式化）、NVS 命名空间 `livis_codex`（键 `blob` 存原始 JSON + 时间戳，开机恢复）、`esp_timer` 每 10 分钟检查最后写入，超 6 小时给更新文案追加 `" 旧"`（与天气/股票陈旧语义一致）。
 - **`livis_display.h`：** 仿 `SetWeather`/`SetStocks` 增加 `SetQuota(five, weekly, updated)`，`DisplayLockGuard` 加锁；`livis_pages.h` 增加对应分项方法（现仅有 `SetData/SetWeather/SetStocks`）。
 - **`lichuang_dev_board.cc`：** 在 `livis_feeds_->Start()` 旁实例化并启动。
-- **sdkconfig：** `CONFIG_BT_ENABLED=y`、`CONFIG_BT_NIMBLE_ENABLED=y`、`CONFIG_ESP_COEX_SW_COEXIST=y`（WiFi+BLE 软件共存；语音流量的空口竞争可忽略——每 5 分钟一次百字节写入）。
+- **sdkconfig（livis.json `sdkconfig_append`）：** `CONFIG_BT_ENABLED`、`CONFIG_BT_NIMBLE_ENABLED`、host 任务栈 5120，以及实测内存压力后的裁剪：`MAX_CONNECTIONS=1`、`ROLE_CENTRAL/OBSERVER=n`、`ATT_PREFERRED_MTU=185`、`MSYS1_BLOCK_COUNT=8`。软件共存 `ESP_COEX_SW_COEXIST_ENABLE` 在 WiFi+BT 同开时默认启用，无需显式设置。
 - **主机测试：** 解析函数为纯函数，按 `firmware/tests` 现有 host-test 模式补用例（正常载荷、越界百分比、坏 JSON、未知 `k`）。
 
-待实测：2026-11-12 编译验证通过，NimBLE 全量（host、控制器、软件共存、bond 存储）使 `xiaozhi.bin` 从 `0x2b9bd0` 增至 `0x30f480`（约 +341KB），应用分区余量由 31% 降至 22%；内部 RAM 影响仍需在语音会话进行中执行一次 BLE 写入，串口记录 `heap_caps_get_free_size(MALLOC_CAP_INTERNAL)` 前后值确认。
+2026-11-12 实机结论：开机即在板级构造期启动 NimBLE 会压垮启动分配风暴——MQTT TLS 读缓冲分配失败（`errno=12`）后断连且不再重连，语音通道失效。两项修复后实测稳定：NimBLE **延迟 15 秒启动**（避开唤醒词模型与音频管线加载），加上述裁剪；`xiaozhi.bin` 最终 `0x30c480`，应用分区余量约 22%，稳态内部 SRAM 约 7.5–8KB（写入前后无变化），MQTT 连续观察无错误，BLE 推送与语音链路并存正常。首个固件版本曾把 UUID 中间字节对写反（`BLE_UUID128_INIT` 是 LSB-first），广播的 Service UUID 与设计不符，已修正并注明；语音会话高峰期的长时间压力测试仍建议后续补做。
 
 ## 7. Mac 侧落地（主仓库）
 
@@ -85,7 +88,7 @@ tools/codex-ble-sync/
 
 - Python 3 + bleak，uv 建独立 venv；无状态单次运行，日志经 launchd `StandardOutPath` 落 `~/Library/Logs/`。
 - **蓝牙隐私权限（TCC）：** 首次须从 Terminal 手动 `sync.py --once` 触发授权弹窗，之后再加载 launchd（直接被 launchd 拉起会静默失败）。
-- **bond 丢失：** 设备擦 NVS 重刷后 Mac 侧表现为连接即断，`transport.py` 检测后提示 `blueutil --unpair` 清旧配对。
+- **bond 丢失：** 设备侧密钥不匹配时 macOS 报 CBError 14 "Peer removed pairing information"。blueutil 的 `--unpair` 为实验特性（本机实测删不掉），可靠做法是 系统设置 → 蓝牙 → Livis-xxxx → 忽略此设备，再重连即重新配对。
 - 推送周期 5 分钟：5 小时窗口 1% 粒度足够；单次余量骤降最多滞后 5 分钟。
 
 ## 8. 失效与降级

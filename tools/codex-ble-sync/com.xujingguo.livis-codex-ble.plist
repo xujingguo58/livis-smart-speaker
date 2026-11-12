@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.xujingguo.livis-codex-ble</string>
+    <key>ProgramArguments</key>
+    <array>
+        <!-- Replace with the absolute path of the venv python created in README -->
+        <string>/Users/xujingguo/workspace/01code/speaker/tools/codex-ble-sync/.venv/bin/python</string>
+        <string>/Users/xujingguo/workspace/01code/speaker/tools/codex-ble-sync/sync.py</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/xujingguo/Library/Logs/livis-codex-ble.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/xujingguo/Library/Logs/livis-codex-ble.log</string>
+</dict>
+</plist>
