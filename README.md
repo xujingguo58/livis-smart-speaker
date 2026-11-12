@@ -4,7 +4,7 @@
 
 本机工具链位置、国内下载源、编译步骤及设备验证状态见[固件构建环境与操作记录](docs/build-baseline.md)。
 
-三页待机界面、按键行为及数据接口见[待机页面与数据接口](docs/standby-pages.md)。
+三页待机界面、按键行为及数据接口见[待机页面与数据接口](docs/standby-pages.md)。Codex 余量经 BLE 由 Mac 周期推送的链路设计见[Codex 余量同步设计](docs/codex-usage-sync.md)，尚未实现。
 
 固件以 Git 子模块管理，来源为 [个人 Fork](https://github.com/xujingguo58/xiaozhi-esp32)，固定在上游正式版 v2.5.2（`49b4380b3faa0ceadd28a3e78aaf0f311c46c57e`）。正式发布不代表已验证套件兼容；必须确认具体板卡和固件配置后再构建或刷写。Fork 目前没有 v2.5.2 标签，但已从 Fork 获取对应提交；子模块记录该提交而非跟踪标签。
 
