@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+<circle cx="180" cy="180" r="177" fill="#fff7eb" stroke="#6b4735" stroke-width="6"/>
+<g text-anchor="middle" font-family="-apple-system, PingFang SC, sans-serif">
+<text x="180" y="74" font-size="15" fill="#927560">11月21日 · 周六　◌</text>
+<text x="180" y="150" font-size="68" font-weight="700" fill="#492d20">10:24</text>
+<text x="180" y="194" font-size="23" fill="#4d3022">☁  多云 18°</text>
+<text x="180" y="218" font-size="14" fill="#9a7a68">最高 21° · 最低 13°</text>
+<path d="M100 234 H260" stroke="#e9d8c8" stroke-width="1"/>
+<text x="180" y="257" font-size="16" fill="#654634">室内 21～25°</text>
+<text x="180" y="281" font-size="16" fill="#654634">湿度 38～46%</text>
+<circle cx="164" cy="310" r="3.5" fill="#a76340"/><circle cx="180" cy="310" r="3.5" fill="#dfcbbc"/><circle cx="196" cy="310" r="3.5" fill="#dfcbbc"/>
+</g></svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="760" viewBox="0 0 1100 760">
+<rect width="1100" height="760" fill="#fbf6ed"/>
+<text x="60" y="68" font-family="sans-serif" font-size="29" fill="#513923">85 mm 机身 × 2.1 英寸圆屏</text>
+<text x="60" y="104" font-family="sans-serif" font-size="17" fill="#806b57">正视比例示意 · 屏幕为可视区 · 不含毛绒厚度</text>
+<!-- scale 5 px/mm -->
+<line x1="185" y1="590" x2="720" y2="590" stroke="#b9aa9a" stroke-width="2"/>
+<path d="M 240 550 A 212.5 212.5 0 1 1 650 550 Q 644 590 615 590 L 275 590 Q 246 590 240 550 Z" fill="#f4eee3" stroke="#9b8b79" stroke-width="3"/>
+<circle cx="445" cy="378" r="133.25" fill="#fff9ed" stroke="#534b46" stroke-width="8"/>
+<ellipse cx="405" cy="379" rx="17" ry="35" fill="#764325"/><ellipse cx="485" cy="379" rx="17" ry="35" fill="#764325"/>
+<ellipse cx="401" cy="365" rx="6" ry="10" fill="white"/><ellipse cx="481" cy="365" rx="6" ry="10" fill="white"/>
+<circle cx="237" cy="505" r="55" fill="#fffaf1" stroke="#bcad9c" stroke-width="3"/>
+<circle cx="653" cy="505" r="55" fill="#fffaf1" stroke="#bcad9c" stroke-width="3"/>
+<!-- hat illustrative -->
+<path d="M 288 210 Q 338 219 355 176 Q 362 126 398 139 Q 445 159 486 139 Q 524 124 534 176 Q 551 214 603 210 Q 595 239 445 236 Q 300 239 288 210 Z" fill="#a96c3a" stroke="#744621" stroke-width="4"/>
+<path d="M 350 196 Q 445 219 540 196" fill="none" stroke="#69472d" stroke-width="12"/>
+<!-- dimension lines -->
+<path d="M 232.5 610 V 664 M 657.5 610 V 664 M 232.5 645 H 657.5" fill="none" stroke="#866a50" stroke-width="2"/>
+<path d="M 232.5 645 l 9 -5 v 10 Z M 657.5 645 l -9 -5 v 10 Z" fill="#866a50"/>
+<text x="445" y="680" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#513923">主体宽 85 mm</text>
+<path d="M 311.75 365 V 287 M 578.25 365 V 287 M 311.75 303 H 578.25" fill="none" stroke="#ad835e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="445" y="294" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#8c603d">可视区 Ø53.3 mm</text>
+<text x="758" y="260" font-family="sans-serif" font-size="23" fill="#513923">比例说明</text>
+<text x="758" y="307" font-family="sans-serif" font-size="19" fill="#6d5846">屏幕约占主体宽度 63%</text>
+<text x="758" y="345" font-family="sans-serif" font-size="19" fill="#6d5846">手球示意直径 22 mm</text>
+<text x="758" y="383" font-family="sans-serif" font-size="19" fill="#6d5846">毛绒覆盖后机身会变宽</text>
+<text x="758" y="443" font-family="sans-serif" font-size="17" fill="#8b7563">帽子与面部仅示意外观</text>
+<text x="758" y="475" font-family="sans-serif" font-size="17" fill="#8b7563">模组及内部结构尚待实测</text>
+</svg>
