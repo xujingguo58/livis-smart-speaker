@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from server import Collector, RequestLimiter, aggregate, classify_spec
+from runtime_guard import credential_lock
 
 
 class SnapshotTests(unittest.TestCase):
@@ -90,6 +91,26 @@ class SnapshotTests(unittest.TestCase):
                 devices.pop()
                 result, _ = collector._read()
                 self.assertEqual(result['status'], 'ok')
+
+    def test_spec_discovery_does_not_hold_credential_lock(self):
+        class FakeApi:
+            available = True
+            def __init__(self, **kwargs): pass
+            def get_devices_list(self):
+                return [{'did': 'sensor', 'name': 'sensor', 'spec_type': 'spec', 'isOnline': True}]
+            def get_devices_prop(self, params):
+                return [{**p, 'code': 0, 'value': 22} for p in params]
+        with tempfile.TemporaryDirectory() as tmp:
+            auth = Path(tmp) / 'auth.json'
+            collector = Collector(auth, Path(tmp) / 'policy.json')
+            def get_spec(_):
+                with credential_lock(auth, timeout=0.1):
+                    return ({'temperature': {'siid': 2, 'piid': 1}}, [])
+            with patch.dict('sys.modules', {'mijiaAPI': SimpleNamespace(mijiaAPI=FakeApi)}), \
+                 patch.object(collector, '_get_spec', side_effect=get_spec):
+                result, _ = collector._read()
+            self.assertFalse(result['discovery_incomplete'])
+            self.assertEqual(result['temperature_c']['count'], 1)
 
     def test_limit_recovers_after_time_window(self):
         limiter = RequestLimiter(limit=2, window=60)

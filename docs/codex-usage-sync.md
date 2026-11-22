@@ -4,7 +4,7 @@
 
 ## 1. 目标与现状
 
-待机第三页 "Codex 用量" 的 UI 与数据结构已完成：`livis_pages.h` 的 `LivisPageData::Quota`（`five_hour`、`weekly`，0–100 剩余百分比 + 重置时间文案）及渲染、越界回退均已实现，缺的只是数据提供方。本设计补上该数据链路：Mac 周期性获取本机 Codex 套餐余量，经 BLE 写入设备显示。后续拟扩展的其他信息类数据（均为定时推送、无事件驱动与设备反控）复用同一通道。
+待机第三页 "Codex 用量" 的 UI 与数据结构已完成：`livis_pages.h` 的 `LivisPageData::Quota`（`five_hour`、`weekly`，0–100 剩余百分比 + 重置时间文案）及渲染、越界回退均已实现；Mac agent 周期性获取本机 Codex 套餐余量，经 BLE 写入设备显示。该链路已实现并经过实机验证。后续拟扩展的其他信息类数据（均为定时推送、无事件驱动与设备反控）复用同一通道。
 
 ## 2. 架构
 
@@ -66,7 +66,7 @@ Quota 消息 v1：
 
 ## 6. 固件侧改动（fork 子模块内）
 
-现状：`sdkconfig` 未启用 BT（仅 `CONFIG_ESP_COEX_ENABLED=y`），板级未使用 BluFi，无 GATT 冲突；改动均为新增，不碰音频与语音链路。
+实施前状态：当时 `sdkconfig` 未启用 BT（仅 `CONFIG_ESP_COEX_ENABLED=y`），板级未使用 BluFi，无 GATT 冲突。当前 Livis 配置已启用 NimBLE；下述内容记录实现和当时的验证结果。
 
 - **`livis_ble.h`（新建，header-only，风格对齐 `livis_feeds.h`）：** `class LivisBle { explicit LivisBle(LivisDisplay*); void Start(); }`。NimBLE 初始化与 GATT 注册、500ms 固定间隔广播（桌面供电）、写回调解析（cJSON 纯函数，含校验与 epoch → `重置 HH:MM` / `重置 周X HH:MM` 格式化）、NVS 命名空间 `livis_codex`（键 `blob` 存原始 JSON + 时间戳，开机恢复）、`esp_timer` 每 10 分钟检查最后写入，超 6 小时给更新文案追加 `" 旧"`（与天气/股票陈旧语义一致）。
 - **`livis_display.h`：** 仿 `SetWeather`/`SetStocks` 增加 `SetQuota(five, weekly, updated)`，`DisplayLockGuard` 加锁；`livis_pages.h` 增加对应分项方法（现仅有 `SetData/SetWeather/SetStocks`）。

@@ -3,5 +3,6 @@
 !supervisor.py
 !mijia_bridge.py
 !mijia_locked.py
+!runtime_guard.py
 !xiaozhi_pipe.py
 !Dockerfile

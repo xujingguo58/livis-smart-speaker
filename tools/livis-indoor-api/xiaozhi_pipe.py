@@ -5,18 +5,29 @@ import json
 import os
 import signal
 import sys
+import re
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import websockets
 
 
-async def serve(endpoint):
+def safe_diagnostic(text):
+    return bool(re.fullmatch(r'LIVIS_MCP (?:lock_timeout|(?:timeout|tool_error) [a-z_]{1,40}|failure [a-z_]{1,40} [A-Za-z_][A-Za-z0-9_]{0,60})', text))
+
+
+def retry_wait(delay, connected_seconds):
+    return 1 if connected_seconds is not None and connected_seconds >= 60 else delay
+
+
+async def serve(endpoint, on_connected=lambda: None):
     async with websockets.connect(endpoint, open_timeout=20, max_size=8 * 1024 * 1024) as ws:
         process = await asyncio.create_subprocess_exec(
             sys.executable, '/app/mijia_bridge.py', stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=True, limit=8 * 1024 * 1024)
+        on_connected()
         print('XiaoZhi MCP connected', flush=True)
 
         async def incoming():
@@ -39,7 +50,15 @@ async def serve(endpoint):
             while line := await process.stdout.readline():
                 await ws.send(line.decode('utf-8'))
 
+        async def diagnostics():
+            while line := await process.stderr.readline():
+                text = line.decode('utf-8', errors='replace').strip()
+                # Forward only our deliberately constrained diagnostic records.
+                if safe_diagnostic(text):
+                    print(text, flush=True)
+
         tasks = [asyncio.create_task(incoming()), asyncio.create_task(outgoing())]
+        diagnostic_task = asyncio.create_task(diagnostics())
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
@@ -48,6 +67,8 @@ async def serve(endpoint):
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            diagnostic_task.cancel()
+            await asyncio.gather(diagnostic_task, return_exceptions=True)
             # Include the per-call mijiaAPI subprocess and its lock in shutdown.
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -70,11 +91,17 @@ async def main():
         raise ValueError('Invalid XiaoZhi MCP endpoint')
     delay = 1
     while True:
+        connected_at = None
+        def mark_connected():
+            nonlocal connected_at
+            connected_at = time.monotonic()
         try:
-            await serve(endpoint)
+            await serve(endpoint, mark_connected)
         except Exception as exc:
             # Exception text can contain the credential-bearing URL.
             print(f'XiaoZhi MCP disconnected ({type(exc).__name__}); retrying', flush=True)
+        duration = None if connected_at is None else time.monotonic() - connected_at
+        delay = retry_wait(delay, duration)
         await asyncio.sleep(delay)
         delay = min(delay * 2, 60)
 

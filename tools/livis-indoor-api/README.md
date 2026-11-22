@@ -64,9 +64,9 @@ ESP32 ── HTTPS + 环境 API 令牌 ──> Cloudflare Tunnel ──> 环境 
    docker compose logs --tail=80
    ```
 
-   API 首次启动会在 `data/indoor-api-token` 生成随机令牌；同时会自动发现设备，不需要手工编写来源列表。日志中 `Livis indoor API listening` 表示 API 已启动，`XiaoZhi MCP connected` 表示小智 WSS 已连接，Tunnel 日志的 `Registered tunnel connection` 表示连接器已连上 Cloudflare。连接成功仍需通过实际请求确认服务可用。排障时不要公开完整日志或密钥。
+   API 首次启动会在 `data/indoor-api-token` 生成随机令牌；同时会自动发现设备，不需要手工编写来源列表。日志中 `Livis indoor API listening` 表示 API 已启动，`XiaoZhi MCP connected` 表示小智 WSS 已连接，Tunnel 日志的 `Registered tunnel connection` 表示连接器已连上 Cloudflare。连接成功仍需通过实际请求确认服务可用。MCP 工具失败时会输出不含设备名称、参数和异常内容的类型化诊断；排障时不要公开完整日志或密钥。
 
-容器内三个主进程中任一进程意外退出，监督进程会退出，由 Docker `unless-stopped` 策略重启整个容器。MCP 连接本身断开时，连接器会自动重试；连接存活和 NAS 开机恢复仍需要在目标 NAS 验证。
+容器内三个主进程中任一进程意外退出，监督进程会退出，由 Docker `unless-stopped` 策略重启整个容器。MCP 连接断开时会自动退避重试，稳定连接至少 60 秒后重置重试间隔。连接存活和 NAS 开机恢复仍需要在目标 NAS 验证。米家云请求默认连接超时 5 秒、单次读取超时 8 秒；共享凭据锁最多等待 5 秒，MCP 工具调用超时 35 秒。读写超时不是总时限：DNS 和持续有数据到达的慢响应仍可能延长操作。设备控制超时后应查询状态，不能认定设备未执行。规格发现期间不占用凭据锁。FastMCP 的新缓存写入容器临时目录；原 `data/.local/share/fastmcp/` 若存在，仅为旧缓存。
 
 ## 从 Mac 迁移现有部署
 
@@ -81,11 +81,11 @@ ESP32 ── HTTPS + 环境 API 令牌 ──> Cloudflare Tunnel ──> 环境 
 
 ESP32 的室内 API 地址、令牌和刷新周期分别由 `CONFIG_LIVIS_INDOOR_URL`、`CONFIG_LIVIS_INDOOR_TOKEN`、`CONFIG_LIVIS_INDOOR_INTERVAL_SECONDS` 控制。空地址或空令牌会停用读取；地址必须为 HTTPS。刷新周期为 60–3600 秒，默认 120 秒。设置仅在编译时生效，不提供设备上的运行时修改界面。
 
-在项目根目录加载 ESP-IDF 6.1 环境后，可以使用构建脚本从私有文件读取令牌：
+在项目根目录加载 ESP-IDF 6.1 环境后，可以使用构建脚本从私有文件读取令牌；示例域名需要替换为实际域名：
 
 ```sh
 python tools/livis-indoor-api/build_firmware.py \
-  --url https://mijia.xujingguo.dpdns.org/v1/indoor \
+  --url https://your-indoor.example.com/v1/indoor \
   --token-file tools/livis-indoor-api/data/indoor-api-token \
   --interval 120
 ```
@@ -101,7 +101,7 @@ python tools/livis-indoor-api/build_firmware.py \
 ```sh
 docker compose exec -T livis-indoor python - <<'PY'
 import json, urllib.request, urllib.error
-url = 'https://mijia.xujingguo.dpdns.org/v1/indoor'
+url = 'https://your-indoor.example.com/v1/indoor'
 token = open('/data/indoor-api-token').read().strip()
 for label, credential in [('无令牌', None), ('错误令牌', 'invalid'), ('正确令牌', token)]:
     headers = {'User-Agent': 'LivisDesktop/0.1'}

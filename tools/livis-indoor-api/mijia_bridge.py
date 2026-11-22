@@ -1,42 +1,48 @@
 """Expose selected mijia-api MCP tools with device-list secrets removed."""
 import json
-import logging
 import os
+import asyncio
+import sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from fastmcp import FastMCP
 
 mcp = FastMCP('Livis Mijia')
-log = logging.getLogger('livis-mijia')
 command = os.environ.get('MIJIA_COMMAND', '/app/mijia_locked.py')
 auth_path = os.path.expanduser(os.environ.get('MIJIA_AUTH', '/data/mijia-test-auth.json'))
 DEVICE_FIELDS = {'did', 'name', 'model', 'isOnline', 'spec_type', 'home', 'room', 'home_id'}
 
 async def invoke(tool, args):
-    log.warning('米家工具调用: %s，设备=%s，属性=%s', tool, args.get('dev_name', ''), args.get('prop_names', ''))
-    params = StdioServerParameters(command=command, args=['mcp', '-p', auth_path])
+    child_env = {key: os.environ[key] for key in ('XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME') if key in os.environ}
+    child_env['MIJIA_AUTH'] = auth_path
+    params = StdioServerParameters(command=command, args=['mcp', '-p', auth_path], env=child_env)
     try:
-        async with stdio_client(params) as (reader, writer):
-            async with ClientSession(reader, writer) as session:
-                await session.initialize()
-                result = await session.call_tool(tool, args)
-                if result.is_error:
-                    return {'error': '米家工具调用失败，请检查设备和登录状态'}
-                texts = [v.text for v in result.content if getattr(v, 'type', None) == 'text']
-                if not texts:
-                    return {'error': '米家工具没有返回可读取的结果'}
-                try:
-                    value = json.loads(texts[0])
-                except (ValueError, TypeError):
-                    value = texts[0]
-                if tool == 'list_devices':
-                    if not isinstance(value, list):
-                        return {'error': '米家设备列表格式异常'}
-                    return [{k: v for k, v in d.items() if k in DEVICE_FIELDS} for d in value if isinstance(d, dict)]
-                return value
-    except Exception:
-        log.exception('米家工具调用失败')
-        return {'error': '无法调用米家服务，请检查网络和登录状态'}
+        async with asyncio.timeout(35):
+            async with stdio_client(params) as (reader, writer):
+                async with ClientSession(reader, writer) as session:
+                    await session.initialize()
+                    result = await session.call_tool(tool, args)
+                    if result.is_error:
+                        print(f'LIVIS_MCP tool_error {tool}', file=sys.stderr, flush=True)
+                        return {'error': '米家接口返回错误，请检查网络和设备状态；控制结果请查询设备确认'}
+                    texts = [v.text for v in result.content if getattr(v, 'type', None) == 'text']
+                    if not texts:
+                        return {'error': '米家工具没有返回可读取的结果'}
+                    try:
+                        value = json.loads(texts[0])
+                    except (ValueError, TypeError):
+                        value = texts[0]
+                    if tool == 'list_devices':
+                        if not isinstance(value, list):
+                            return {'error': '米家设备列表格式异常'}
+                        return [{k: v for k, v in d.items() if k in DEVICE_FIELDS} for d in value if isinstance(d, dict)]
+                    return value
+    except TimeoutError:
+        print(f'LIVIS_MCP timeout {tool}', file=sys.stderr, flush=True)
+        return {'error': '米家请求超时，控制结果未知，请查询设备状态'}
+    except Exception as exc:
+        print(f'LIVIS_MCP failure {tool} {type(exc).__name__}', file=sys.stderr, flush=True)
+        return {'error': '米家请求失败，控制结果未知，请查询设备状态并检查网络和登录'}
 
 @mcp.tool()
 async def list_devices(keyword: str = '') -> dict:
@@ -45,7 +51,6 @@ async def list_devices(keyword: str = '') -> dict:
     if isinstance(devices, list) and keyword.strip():
         key = keyword.strip().casefold()
         devices = [d for d in devices if key in str(d.get('name', '')).casefold() or key in str(d.get('room', '')).casefold()]
-    log.warning('设备查询关键词=%s，匹配数=%s', keyword, len(devices) if isinstance(devices, list) else 'error')
     return {'devices': devices} if isinstance(devices, list) else devices
 
 @mcp.tool()

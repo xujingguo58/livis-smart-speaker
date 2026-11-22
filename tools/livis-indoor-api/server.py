@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Local-only, authenticated and read-only indoor environment snapshot API."""
 import argparse
-import fcntl
 import hmac
 import json
 import math
@@ -14,6 +13,7 @@ from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from runtime_guard import configure_http_timeouts, credential_lock
 
 CONFIG_DIR = Path.home() / '.config' / 'livis'
 DEFAULT_SOURCES = CONFIG_DIR / 'indoor-sources.json'
@@ -132,24 +132,29 @@ class Collector:
         self._spec_times = {}
 
     def snapshot(self):
-        with self._lock:
+        if not self._lock.acquire(timeout=5):
+            raise TimeoutError('室内数据采集繁忙')
+        try:
             if self._cache is not None and time.monotonic() - self._cached_at < MAX_CACHE_AGE:
                 return self._cache
-            # Coordinate token refresh and credential writes with the MCP bridge.
-            with (self.auth_path.parent / '.mijia.lock').open('a') as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                result, sources = self._read()
+            result, sources = self._read()
             self._sources = sources
             if result['status'] != 'unavailable':
                 self._cache, self._cached_at = result, time.monotonic()
             else:
                 self._cache = None
             return result
+        finally:
+            self._lock.release()
 
     def sources(self):
         self.snapshot()
-        with self._lock:
+        if not self._lock.acquire(timeout=5):
+            raise TimeoutError('室内数据采集繁忙')
+        try:
             return list(self._sources)
+        finally:
+            self._lock.release()
 
     def _get_spec(self, spec_type):
         import requests
@@ -164,10 +169,12 @@ class Collector:
     def _read(self):
         from mijiaAPI import mijiaAPI
         policy = load_policy(self.source_path)
-        api = mijiaAPI(auth_data_path=str(self.auth_path))
-        if not api.available:
-            api._refresh_token()
-        devices = api.get_devices_list()
+        configure_http_timeouts()
+        with credential_lock(self.auth_path):
+            api = mijiaAPI(auth_data_path=str(self.auth_path))
+            if not api.available:
+                api._refresh_token()
+            devices = api.get_devices_list()
         now = time.monotonic()
         spec_types = {d.get('spec_type') for d in devices if d.get('spec_type') and
                       now - self._spec_times.get(d.get('spec_type'), 0) >= 24 * 60 * 60}
@@ -208,22 +215,27 @@ class Collector:
                 params.append({'did': did, 'siid': ref['siid'], 'piid': ref['piid']})
             readings[did] = {}
         if params:
-            for offset in range(0, len(params), 40):
-                batch = params[offset:offset + 40]
-                try:
-                    values = api.get_devices_prop(batch)
-                    if not isinstance(values, list):
-                        values = [values]
-                    lookup = {(str(v.get('did')), v.get('siid'), v.get('piid')): v for v in values if isinstance(v, dict)}
-                    for source in sources:
-                        if source['excluded'] or source['did'] not in readings:
-                            continue
-                        for field, ref in source['selected'].items():
-                            value = lookup.get((source['did'], ref['siid'], ref['piid']))
-                            if value and value.get('code') == 0:
-                                readings[source['did']][field] = value.get('value')
-                except Exception:
-                    continue
+            with credential_lock(self.auth_path):
+                # Reload credentials: MCP may have refreshed them during discovery.
+                api = mijiaAPI(auth_data_path=str(self.auth_path))
+                if not api.available:
+                    api._refresh_token()
+                for offset in range(0, len(params), 40):
+                    batch = params[offset:offset + 40]
+                    try:
+                        values = api.get_devices_prop(batch)
+                        if not isinstance(values, list):
+                            values = [values]
+                        lookup = {(str(v.get('did')), v.get('siid'), v.get('piid')): v for v in values if isinstance(v, dict)}
+                        for source in sources:
+                            if source['excluded'] or source['did'] not in readings:
+                                continue
+                            for field, ref in source['selected'].items():
+                                value = lookup.get((source['did'], ref['siid'], ref['piid']))
+                                if value and value.get('code') == 0:
+                                    readings[source['did']][field] = value.get('value')
+                    except Exception:
+                        continue
         result = aggregate(readings.values(), total, expected=expected)
         result['discovery_incomplete'] = bool(failures)
         return result, sources
