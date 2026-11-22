@@ -1,4 +1,5 @@
 **
+!vendor/
 !server.py
 !supervisor.py
 !mijia_bridge.py
