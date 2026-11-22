@@ -1,7 +1,9 @@
 """Bound shared-credential lock waits and default Xiaomi HTTP timeouts."""
+import asyncio
+import contextlib
 import fcntl
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 LOCK_WAIT_SECONDS = 5.0
@@ -20,12 +22,27 @@ def credential_lock(auth_path, timeout=LOCK_WAIT_SECONDS):
             except BlockingIOError:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise TimeoutError('米家授权锁等待超时')
+                    raise LockTimeout('米家授权锁等待超时')
                 time.sleep(min(0.05, remaining))
         try:
             yield
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+class LockTimeout(TimeoutError):
+    """The shared credential lock could not be acquired in time."""
+
+
+@asynccontextmanager
+async def async_credential_lock(auth_path, timeout=LOCK_WAIT_SECONDS):
+    """asyncio wrapper: acquire the flock in a thread, never blocking the loop."""
+    stack = contextlib.ExitStack()
+    try:
+        await asyncio.to_thread(stack.enter_context, credential_lock(auth_path, timeout))
+        yield
+    finally:
+        await asyncio.to_thread(stack.close)
 
 
 def configure_http_timeouts():

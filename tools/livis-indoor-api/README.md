@@ -16,7 +16,7 @@ ESP32 ── HTTPS + 环境 API 令牌 ──> Cloudflare Tunnel ──> 环境 
 - 小智智能体的 MCP 接入点完整 `wss://` 地址。它包含凭据，不能公开。
 - 米家账号和米家 App，用于首次扫码或重新授权。
 
-当前 Dockerfile 固定 `cloudflared` 镜像摘要、米家库及主要 MCP 依赖版本，Python 基础镜像及其他间接依赖未完全锁定。已测试的本机镜像为 ARM64；NAS 使用其他架构时，须在 NAS 上验证依赖镜像可用性、构建和扫码。构建默认使用清华 PyPI 镜像，可通过 `LIVIS_PIP_INDEX_URL` 覆盖；Docker 镜像仍需能从配置的镜像源拉取。
+当前 Dockerfile 按版本 + SHA256 固定三个架构（amd64/arm64/armv7）的 `cloudflared` 官方二进制，米家库及主要 MCP 依赖在构建阶段先落成 wheel 再离线安装；Python 基础镜像及其他间接依赖仍未完全锁定。**构建前需先运行 `python vendor_cloudflared.py`** 将二进制填充到 `vendor/`（该目录被 Git 忽略；下载需访问 GitHub，必要时设置 `https_proxy` 环境变量）。armv7（32 位，如 Orange Pi PC）上 `pillow`、`pycryptodome` 没有现成 wheel，会在构建阶段源码编译，交叉构建耗时明显更长。构建默认使用清华 PyPI 镜像，可通过 `LIVIS_PIP_INDEX_URL` 覆盖；armv7 需要安装编译工具链时，可通过 `APT_MIRROR` 指定 Debian 镜像站（如 `mirrors.tuna.tsinghua.edu.cn`）加速。
 
 ## NAS 首次部署
 
@@ -67,6 +67,8 @@ ESP32 ── HTTPS + 环境 API 令牌 ──> Cloudflare Tunnel ──> 环境 
    API 首次启动会在 `data/indoor-api-token` 生成随机令牌；同时会自动发现设备，不需要手工编写来源列表。日志中 `Livis indoor API listening` 表示 API 已启动，`XiaoZhi MCP connected` 表示小智 WSS 已连接，Tunnel 日志的 `Registered tunnel connection` 表示连接器已连上 Cloudflare。连接成功仍需通过实际请求确认服务可用。MCP 工具失败时会输出不含设备名称、参数和异常内容的类型化诊断；排障时不要公开完整日志或密钥。
 
 容器内三个主进程中任一进程意外退出，监督进程会退出，由 Docker `unless-stopped` 策略重启整个容器。MCP 连接断开时会自动退避重试，稳定连接至少 60 秒后重置重试间隔。连接存活和 NAS 开机恢复仍需要在目标 NAS 验证。米家云请求默认连接超时 5 秒、单次读取超时 8 秒；共享凭据锁最多等待 5 秒，MCP 工具调用超时 35 秒。读写超时不是总时限：DNS 和持续有数据到达的慢响应仍可能延长操作。设备控制超时后应查询状态，不能认定设备未执行。规格发现期间不占用凭据锁。FastMCP 的新缓存写入容器临时目录；原 `data/.local/share/fastmcp/` 若存在，仅为旧缓存。
+
+米家 MCP 工具调用通过**常驻会话**执行：每条小智 WSS 连接维护一个米家 MCP 服务子进程，所有工具调用复用同一会话，不再每次调用重新启动进程（在 Orange Pi PC 2 等慢 CPU 上单次冷启动约 10 秒，常驻后仅 WSS 重连时支付一次）。米家子进程是纯请求驱动的，自身不持有凭据锁；bridge 在**每次工具调用的持续期间**持有和释放共享文件锁，与环境 API 采集的互斥语义与逐调用进程方案逐条等价。调用失败或超时会销毁会话（下次调用重建），工具不会被自动重试执行，因此控制类操作不会重复下发；锁等待超时会以 `LIVIS_MCP lock_timeout` 类型化诊断输出。
 
 ## 从 Mac 迁移现有部署
 
