@@ -1,0 +1,34 @@
+services:
+  livis-indoor:
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${LIVIS_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: livis-indoor-api:local
+    user: "${LIVIS_UID:-1000}:${LIVIS_GID:-1000}"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ${LIVIS_DATA_DIR:-./data}:/data
+    secrets:
+      - tunnel_token
+      - mcp_endpoint
+    networks:
+      - livis
+
+secrets:
+  tunnel_token:
+    file: ${LIVIS_TUNNEL_TOKEN_FILE:-./secrets/tunnel_token}
+  mcp_endpoint:
+    file: ${LIVIS_MCP_ENDPOINT_FILE:-./secrets/mcp_endpoint}
+
+networks:
+  livis:
+    driver: bridge
