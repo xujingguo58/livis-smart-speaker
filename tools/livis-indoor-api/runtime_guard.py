@@ -11,8 +11,8 @@ HTTP_TIMEOUT = (5, 8)  # connect and per-read limits, not a total-operation dead
 
 
 @contextmanager
-def credential_lock(auth_path, timeout=LOCK_WAIT_SECONDS):
-    path = Path(auth_path).parent / '.mijia.lock'
+def credential_lock(auth_path, timeout=LOCK_WAIT_SECONDS, *, lock_name='.mijia.lock'):
+    path = Path(auth_path).parent / lock_name
     deadline = time.monotonic() + timeout
     with path.open('a') as lock:
         while True:
@@ -22,7 +22,7 @@ def credential_lock(auth_path, timeout=LOCK_WAIT_SECONDS):
             except BlockingIOError:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
-                    raise LockTimeout('米家授权锁等待超时')
+                    raise LockTimeout('授权文件锁等待超时')
                 time.sleep(min(0.05, remaining))
         try:
             yield

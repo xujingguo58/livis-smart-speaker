@@ -16,7 +16,8 @@ RUN if [ -n "$APT_MIRROR" ]; then \
             build-essential libjpeg-dev zlib1g-dev && rm -rf /var/lib/apt/lists/*; \
     fi
 RUN pip wheel --wheel-dir /wheels --no-cache-dir --index-url "$PIP_INDEX_URL" \
-        'mijiaAPI[mcp]==5.0.0' 'fastmcp==4.2.4' 'mcp==2.3.0' 'websockets==15.0.1'
+        'mijiaAPI[mcp]==5.0.0' 'fastmcp==4.2.4' 'mcp==2.3.0' 'websockets==15.0.1' \
+        'requests==2.32.5' 'bcrypt==4.3.0' 'cryptography==50.0.2'
 
 FROM python:3.12-slim
 ARG TARGETARCH
@@ -37,11 +38,14 @@ RUN set -eux; \
 COPY --from=build /wheels /wheels
 RUN pip install --no-cache-dir --no-index --find-links=/wheels \
         'mijiaAPI[mcp]==5.0.0' 'fastmcp==4.2.4' 'mcp==2.3.0' 'websockets==15.0.1' \
+        'requests==2.32.5' 'bcrypt==4.3.0' 'cryptography==50.0.2' \
     && rm -rf /wheels
 WORKDIR /app
 COPY server.py /app/server.py
 COPY supervisor.py /app/supervisor.py
 COPY mijia_bridge.py xiaozhi_pipe.py runtime_guard.py /app/
+COPY lixiang_login.py lixiang_mcp.py lixiang_service.py lixiang_store.py /app/
+COPY lixiang_protocol/ /app/lixiang_protocol/
 COPY --chmod=0755 mijia_locked.py /app/mijia_locked.py
 ENV PYTHONUNBUFFERED=1 HOME=/data MIJIA_COMMAND=/app/mijia_locked.py MIJIA_AUTH=/data/mijia-test-auth.json \
     XDG_CACHE_HOME=/tmp/cache XDG_DATA_HOME=/tmp/share XDG_CONFIG_HOME=/tmp/config

@@ -5,11 +5,52 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from server import Collector, RequestLimiter, aggregate, classify_spec
+from server import Collector, RequestLimiter, VehicleCollector, aggregate, classify_spec, make_handler, BoundedHTTPServer
+from lixiang_service import SIGNALS
+import threading
+import urllib.request
+import urllib.error
 from runtime_guard import credential_lock
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_vehicle_read_only_fields_and_cache(self):
+        class FakeService:
+            def __init__(self): self.calls = 0
+            def _locked_call(self, fn): return fn(self)
+            def get_vss_state(self, paths):
+                self.calls += 1
+                values = {'range_elec_wltc': '160', 'range_fuel_wltc': 79, 'battery_level': 88,
+                          'lock_main': 0, 'inside_temp': 23, 'ac_on': 1}
+                return {SIGNALS[k].path: {'value': v, 'ts': 'old'} for k, v in values.items()}
+        service = FakeService()
+        collector = VehicleCollector(service)
+        first = collector.snapshot()
+        self.assertEqual(first['range_standard'], 'WLTC')
+        self.assertEqual(first['fields']['range_elec_wltc']['value'], 160)
+        self.assertEqual(first['fields']['lock_main']['value'], '已上锁')
+        self.assertEqual(first['fields']['ac_on']['value'], '开启')
+        self.assertEqual(first['fields']['range_fuel_wltc']['reported_at'], 'old')
+        self.assertEqual(collector.snapshot(), first)
+        self.assertEqual(service.calls, 1)
+
+    def test_vehicle_endpoint_requires_bearer(self):
+        vehicle = SimpleNamespace(snapshot=lambda: {'status': 'ok', 'fields': {}})
+        http = BoundedHTTPServer(('127.0.0.1', 0), make_handler('test-token', None, vehicle_collector=vehicle))
+        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f'http://127.0.0.1:{http.server_port}/v1/vehicle'
+            with self.assertRaises(urllib.error.HTTPError) as failed:
+                urllib.request.urlopen(url, timeout=3)
+            self.assertEqual(failed.exception.code, 401)
+            request = urllib.request.Request(url, headers={'Authorization': 'Bearer test-token'})
+            with urllib.request.urlopen(request, timeout=3) as response:
+                self.assertEqual(json.load(response)['status'], 'ok')
+        finally:
+            http.shutdown()
+            http.server_close()
+            thread.join()
     def test_aggregate_excludes_missing_and_invalid_values_independently(self):
         result = aggregate([{'temperature': 21.2, 'humidity': 48},
                             {'temperature': float('nan'), 'humidity': 101},

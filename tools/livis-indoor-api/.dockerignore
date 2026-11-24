@@ -6,4 +6,12 @@
 !mijia_locked.py
 !runtime_guard.py
 !xiaozhi_pipe.py
+!lixiang_login.py
+!lixiang_mcp.py
+!lixiang_service.py
+!lixiang_store.py
+!lixiang_protocol/
+!lixiang_protocol/**
+lixiang_protocol/**/__pycache__/
+lixiang_protocol/**/*.pyc
 !Dockerfile

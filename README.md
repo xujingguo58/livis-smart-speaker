@@ -10,4 +10,4 @@
 
 克隆主仓库后执行 `git submodule update --init --recursive`。固件的修改提交在子模块仓库中，主仓库记录子模块提交；文档与设计资料保存在主仓库。未来同步上游时先在固件仓库测试，再更新主仓库引用。
 
-米家设备控制与室内环境数据由本机 Docker 服务提供，部署说明见[米家服务](tools/livis-indoor-api/README.md)。Wi-Fi 密码、设备凭据及 API 密钥不得提交。
+米家设备控制与室内环境数据由本机 Docker 服务提供，理想汽车 MCP 接入也使用该服务；部署和车辆验证说明见[米家与理想汽车服务](tools/livis-indoor-api/README.md)。Wi-Fi 密码、设备凭据及 API 密钥不得提交。

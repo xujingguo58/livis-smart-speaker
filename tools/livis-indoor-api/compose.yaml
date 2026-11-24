@@ -17,6 +17,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ${LIVIS_DATA_DIR:-./data}:/data
+      - ${LIVIS_KEY_DIR:-/run/livis-indoor-api}:/run/livis-key:ro
     secrets:
       - tunnel_token
       - mcp_endpoint

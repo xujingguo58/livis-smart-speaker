@@ -39,7 +39,10 @@ async def serve(endpoint, on_connected=lambda: None):
                     if isinstance(request, dict) and request.get('method') == 'tools/call':
                         tool = request.get('params', {}).get('name', '')
                         allowed = {'list_devices', 'get_device_spec', 'get_device_properties',
-                                   'set_device_property', 'list_scenes', 'run_scene', 'run_device_action'}
+                                   'set_device_property', 'list_scenes', 'run_scene', 'run_device_action',
+                                   'get_lixiang_status', 'get_lixiang_command_result',
+                                   'set_lixiang_climate',
+                                   'set_lixiang_seat', 'set_lixiang_climate_feature'}
                         print(f'MCP tool request: {tool if tool in allowed else "unknown"}', flush=True)
                 except (ValueError, AttributeError, TypeError):
                     pass

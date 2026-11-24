@@ -13,6 +13,7 @@ from mcp.client.stdio import stdio_client
 from fastmcp import FastMCP
 
 from runtime_guard import LockTimeout, async_credential_lock
+from lixiang_mcp import register_lixiang_tools
 
 @contextlib.asynccontextmanager
 async def _lifespan(_server):
@@ -25,7 +26,10 @@ async def _lifespan(_server):
     try:
         yield
     finally:
-        await session.stop()
+        try:
+            await session.stop()
+        finally:
+            lixiang_service.close()
 
 
 mcp = FastMCP('Livis Mijia', lifespan=_lifespan)
@@ -210,6 +214,9 @@ async def run_device_action(dev_name: str = '', action_name: str = '', value: li
         args['value'] = value
     result = await invoke('run_device_action', args)
     return {'result': result}
+
+
+lixiang_service = register_lixiang_tools(mcp)
 
 
 if __name__ == '__main__':

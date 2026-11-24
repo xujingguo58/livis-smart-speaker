@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 
-python3 -m unittest test_session test_server test_reliability > /tmp/livis_tests.log 2>&1 || {
+python3 -m unittest test_session test_server test_reliability test_lixiang > /tmp/livis_tests.log 2>&1 || {
   tail -20 /tmp/livis_tests.log
   echo "== TESTS FAILED, aborting =="
   exit 1

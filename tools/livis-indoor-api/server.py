@@ -241,6 +241,50 @@ class Collector:
         return result, sources
 
 
+class VehicleCollector:
+    """Read one vehicle snapshot under the same cross-process credential lock as MCP."""
+    KEYS = ('range_elec_wltc', 'range_fuel_wltc', 'battery_level', 'lock_main', 'inside_temp', 'ac_on')
+
+    def __init__(self, service=None):
+        from lixiang_service import LixiangService
+        self.service = service or LixiangService()
+        self.lock = threading.Lock()
+        self.cache = None
+        self.cached_at = 0.0
+
+    def snapshot(self):
+        from lixiang_service import SIGNALS, _scalar, _interpret
+        with self.lock:
+            if self.cache is not None and time.monotonic() - self.cached_at < MAX_CACHE_AGE:
+                return self.cache
+            paths = [SIGNALS[key].path for key in self.KEYS]
+            state = self.service._locked_call(lambda api: api.get_vss_state(paths))
+            fields = {}
+            for key in self.KEYS:
+                record = state.get(SIGNALS[key].path) or {}
+                value = _scalar(record.get('value')) if isinstance(record, dict) else None
+                if key in ('lock_main', 'ac_on'):
+                    value = _interpret(key, value)
+                elif isinstance(value, bool):
+                    value = None
+                else:
+                    try:
+                        value = float(value)
+                        if not math.isfinite(value):
+                            value = None
+                    except (TypeError, ValueError, OverflowError):
+                        value = None
+                fields[key] = {'value': value, 'reported_at': str(record.get('ts'))[:32]
+                               if isinstance(record, dict) and record.get('ts') else None}
+            count = sum(item['value'] is not None for item in fields.values())
+            result = {'status': 'ok' if count == len(fields) else 'partial' if count else 'unavailable',
+                      'read_at': datetime.now(timezone.utc).isoformat(), 'range_standard': 'WLTC',
+                      'fields': fields}
+            if count:
+                self.cache, self.cached_at = result, time.monotonic()
+            return result
+
+
 class RequestLimiter:
     def __init__(self, limit=60, window=60.0):
         self.limit, self.window = limit, window
@@ -287,7 +331,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
             self.slots.release()
 
 
-def make_handler(token, collector, limiter=None):
+def make_handler(token, collector, limiter=None, vehicle_collector=None):
     limiter = limiter or RequestLimiter()
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -306,7 +350,7 @@ def make_handler(token, collector, limiter=None):
             if not limiter.allow():
                 self.reply(429, {'error': 'rate_limited'})
                 return
-            if self.path not in ('/v1/indoor', '/v1/indoor/sources'):
+            if self.path not in ('/v1/indoor', '/v1/indoor/sources', '/v1/vehicle'):
                 self.reply(404, {'error': 'not_found'})
                 return
             header = self.headers.get('Authorization', '')
@@ -316,6 +360,9 @@ def make_handler(token, collector, limiter=None):
             try:
                 if self.path == '/v1/indoor/sources':
                     self.reply(200, {'sources': collector.sources()})
+                elif self.path == '/v1/vehicle':
+                    value = vehicle_collector.snapshot() if vehicle_collector else {'status': 'unavailable'}
+                    self.reply(200 if value['status'] != 'unavailable' else 503, value)
                 else:
                     value = collector.snapshot()
                     self.reply(200 if value['status'] != 'unavailable' else 503, value)
@@ -334,7 +381,8 @@ def main():
     parser.add_argument('--mijia-auth', type=Path, default=DEFAULT_AUTH)
     args = parser.parse_args()
     token = create_token(args.token_file)
-    server = BoundedHTTPServer((args.bind, args.port), make_handler(token, Collector(args.mijia_auth, args.sources)))
+    server = BoundedHTTPServer((args.bind, args.port), make_handler(token, Collector(args.mijia_auth, args.sources),
+                                                                   vehicle_collector=VehicleCollector()))
     print(f'Livis indoor API listening on {args.bind}:{args.port}', flush=True)
     try:
         server.serve_forever()

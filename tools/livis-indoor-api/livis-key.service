@@ -1,0 +1,17 @@
+[Unit]
+Description=Prepare Livis encrypted credential key
+DefaultDependencies=no
+After=local-fs.target
+Before=docker.service
+
+[Service]
+Type=oneshot
+RuntimeDirectory=livis-indoor-api
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/systemd-creds decrypt --name=livis-key /etc/livis-indoor-api/lixiang-key.cred /run/livis-indoor-api/key
+ExecStart=/usr/bin/chown 1000:1000 /run/livis-indoor-api/key
+ExecStart=/usr/bin/chmod 0400 /run/livis-indoor-api/key
+RemainAfterExit=yes
+
+[Install]
+WantedBy=docker.service

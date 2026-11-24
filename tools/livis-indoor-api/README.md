@@ -9,6 +9,35 @@ ESP32 ── HTTPS + 环境 API 令牌 ──> Cloudflare Tunnel ──> 环境 
 
 两条链路使用不同的连接和凭据。MCP 提供设备查询、属性读取/设置、场景和设备动作；环境 API 只提供读取。两者使用同一米家授权文件，通过文件锁协调访问。容器不发布宿主机端口；但宿主机管理员和同 Docker 网络中的容器仍可能访问 API，因此仍需要 API 令牌。
 
+## 理想汽车 MCP
+
+本服务也可通过**同一个小智 MCP 接入点**查询和控制理想汽车，不需要安装 Home Assistant，也不需要修改 ESP32 固件。当前只支持非理想 ONE 车型，使用理想汽车小号登录；小号需在理想 App 中获得相应车辆权限。具体功能还取决于车型、账号授权和理想云的实际返回。协议提取来源、设计和验收范围见[理想汽车 MCP 设计](../../docs/lixiang-mcp.md)。
+
+首次部署时，在运行 systemd 的服务器上以 root 在本目录执行 `bash setup-lixiang-key.sh`，生成主机加密密钥并启用开机解密服务。默认容器用户为 UID/GID 1000；修改用户时也需相应修改 `livis-key.service` 中的属主。`/run/livis-indoor-api` 为临时运行目录，Compose 只读挂载它。完成准备后，首次使用或需要更换账号时执行：
+
+```sh
+export LIVIS_UID=1000 LIVIS_GID=1000
+docker compose stop
+docker compose run --rm --no-deps --entrypoint python livis-indoor /app/lixiang_login.py
+docker compose up -d --no-build
+```
+
+终端依次提示输入**小号**手机号和密码；密码输入时不会显示，也不要放进命令参数或聊天。如果理想要求验证，终端会显示理想官方登录地址：在自己的浏览器打开它，完成滑块和短信验证，再回终端按 Enter。验证码只在理想页面输入。账号下有多辆车时按提示选择一辆。登录失败或取消后也可执行最后一条命令恢复原服务；不要反复尝试被限流的登录。
+
+登录成功后，`data/lixiang-auth.json` 以 AES-256-GCM 加密保存小号密码、会话、令牌和车辆信息，权限为 `0600`，以便会话失效时自动重新登录。应用密钥由 `systemd-creds` 用本机 host 密钥加密保存，运行时解密到 `/run`。宿主机 root 和 Docker 管理员仍可读取运行中的凭据；备份也应妥善保护。密钥丢失、更换主机或重装系统后需重新配置密钥并重新登录；不会自动读取旧版明文授权文件。若不再使用理想功能，先停止服务，再自行删除授权文件；之后理想工具会提示尚未配置，米家功能仍可使用。已有文件只有在新登录和车辆选择均成功后才会替换。
+
+没有 TPM 时，systemd 的 host 根密钥本身受宿主机 root 权限保护，但可能明文存放于未加密的磁盘（通常为 `/var/lib/systemd/credential.secret`）。因此拿到完整磁盘或 root 权限的人可能解密授权文件；对这类威胁需另行配置硬件密钥、外部密钥服务或磁盘加密。
+
+可对小智说「查一下车的电量和续航」「车门和车窗关好了吗」或「把车内空调打开并设为 23 度」。车辆 MCP 提供概况、门窗、空调、胎压和充电状态查询，以及空调、座椅加热/通风、方向盘加热和空调快捷功能。车锁、车窗、尾门和寻车控制不向 MCP 注册。哨兵模式的上游控制通道尚未验证可用，暂不提供。不同车型未必支持所有功能，服务端拒绝或数据未上报时会如实返回。
+
+车辆概况的纯电续航和燃油续航使用 WLTC 口径；`reported_at` 是车辆上报时间，可能早于查询时间。
+
+`GET /v1/vehicle` 与室内 API 使用相同 Bearer 令牌，只读返回 WLTC 续航、电量、车锁、车内温度及空调状态，不返回 VIN 或账号凭据。响应包含 `read_at` 和每个字段的 `reported_at`；服务对成功结果缓存 60 秒，未登录或无法读取时返回 503。持有该令牌即可读取室内与车辆数据，须保护好令牌；此接口不支持控制车辆。
+
+车控结果分为**已下发、执行中、执行成功、失败和未知**。已下发不表示车辆已执行；遇到超时或未知结果，应查询操作结果或车辆状态，不要直接重复下发。操作记录在本地内存保留 30 分钟，MCP 连接重启后无法继续按记录查询，应直接查车辆状态。空调打开时如果未指定温度，服务会先读取车辆当前设定温度；读不到时要求指定温度。
+
+尚未登录时，理想工具会提示先登录，不影响已有米家工具和室内环境 API。现有部署已验证小号登录和车辆只读状态查询；真实车辆控制动作仍需实测。
+
 ## 准备工作
 
 - Docker 和 Docker Compose 插件；NAS 需要有可写的持久目录，并能访问米家云、MIoT 规格服务、小智官服、Docker 镜像仓库和 Python 包源。NAS 需要能通过出站 UDP 或 TCP 7844 连接 Cloudflare Tunnel；客户端通过 HTTPS 访问 Cloudflare。国内网络和 DNS 的实际可用性需实测。
@@ -73,7 +102,7 @@ ESP32 ── HTTPS + 环境 API 令牌 ──> Cloudflare Tunnel ──> 环境 
 ## 从 Mac 迁移现有部署
 
 1. 在 Mac 上进入此目录，先运行 `docker compose stop`，防止两个 MCP 连接器和米家进程同时使用同一套凭据；迁移期间语音控制和环境读取会中断。
-2. 将代码和需要保留的私有文件通过可信方式复制到 NAS：`secrets/tunnel_token`、`secrets/mcp_endpoint`、`data/indoor-api-token`，以及可选的 `data/indoor-sources.json`。米家授权可复制 `data/mijia-test-auth.json`，也可在 NAS 上按上面的方法重新扫码。不要复制临时锁文件或规格缓存作为必要条件。
+2. 将代码和需要保留的私有文件通过可信方式复制到 NAS：`secrets/tunnel_token`、`secrets/mcp_endpoint`、`data/indoor-api-token`，以及可选的 `data/indoor-sources.json`。米家授权可复制 `data/mijia-test-auth.json`，也可在 NAS 上按上面的方法重新扫码。理想汽车授权密钥绑定原主机，新主机应初始化密钥并重新登录。不要复制临时锁文件或规格缓存作为必要条件。
 3. 检查 NAS 上文件属主、权限及目录挂载，构建并启动。Tunnel 的 Published application 继续使用 `http://livis-indoor:18761`；它是 Docker Compose 服务名，不能写成 NAS 的 `localhost` 或 HTTPS。
 4. 根据下文验证 HTTPS、设备列表和小智语音控制；NAS 运行稳定后再处理 Mac 上的旧数据。
 
