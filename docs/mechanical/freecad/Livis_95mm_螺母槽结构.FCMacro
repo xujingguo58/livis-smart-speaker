@@ -1,0 +1,453 @@
+# -*- coding: utf-8 -*-
+"""Rebuild the provisional M2 nut-pocket trial from the preserved 40 mm model.
+All hardware, dimensions and electronics envelopes remain trial assumptions.
+Screws/nuts are simplified purchased-metal proxies, not printable fasteners.
+Run this macro in FreeCAD 1.1; it does not overwrite its source document.
+"""
+import math,sys,os,json,time,traceback
+sys.path.insert(0,'/Applications/FreeCAD.app/Contents/Resources/lib')
+import FreeCAD as App,Part
+import MeshPart
+import FreeCADGui as Gui
+STANDALONE = not App.GuiUp
+if STANDALONE: Gui.showMainWindow()
+V=App.Vector
+macro_file=globals().get('__file__')
+D=(os.path.dirname(os.path.abspath(macro_file)) if macro_file else '/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad')
+SOURCE=os.path.join(D,'Livis_95mm_40mm喇叭结构试验.FCStd')
+OUTPUT=os.path.join(D,'Livis_95mm_螺母槽结构试验.FCStd')
+REPORT=os.path.join(D,'Livis_螺母槽结构_检查.json')
+d=App.openDocument(SOURCE)
+d.Label='Livis 95 mm｜M2 螺母槽结构试验（尺寸待实测）'
+lo=d.getObject('LowerShell').Shape.copy(); ul=d.getObject('UpperLeft').Shape.copy(); ur=d.getObject('UpperRight').Shape.copy(); fr=d.getObject('ScreenFrame').Shape.copy(); clip=d.getObject('ScreenRetainer').Shape.copy(); cup=d.getObject('SpeakerBackCup').Shape.copy(); sr=d.getObject('SpeakerRetainer').Shape.copy()
+zc=lambda r,z0,z1,x=0,y=0:Part.makeCylinder(r,z1-z0,V(x,y,z0))
+yc=lambda r,y0,y1,x=0,z=47:Part.makeCylinder(r,y1-y0,V(x,y0,z),V(0,1,0))
+def clean(s):
+ try:
+  s=s.removeSplitter()
+ except:pass
+ return s
+
+def vol(a,b):
+ if not a.BoundBox.intersect(b.BoundBox):return 0.
+ return a.common(b).Volume
+
+def hex_z(flat,h,rot=0):
+ R=flat/math.sqrt(3); pts=[V(R*math.cos(math.radians(rot+60*i)),R*math.sin(math.radians(rot+60*i)),0) for i in range(6)];pts.append(pts[0]);return Part.Face(Part.makePolygon(pts)).extrude(V(0,0,h))
+
+def slot_z(h=1.9,length=12,angle=0,hexrot=0,flat=4.3):
+ # Sweep a rotated hex sideways. Rectangle joins the hex at both ends.
+ hex0=hex_z(flat,h,hexrot); hex1=hex0.copy();hex1.translate(V(length,0,0))
+ width=flat if hexrot==0 else 2*flat/math.sqrt(3)
+ rect=Part.makeBox(length,width,h,V(0,-width/2,0))
+ sh=hex0.fuse(rect).fuse(hex1);sh.rotate(V(0,0,0),V(0,0,1),angle);return sh
+
+def translate(s,x,y,z):
+ q=s.copy();q.translate(V(x,y,z));return q
+
+def trapz(x,y,z,angle,hexrot=0,length=12):
+ q=slot_z(angle=angle,hexrot=hexrot,length=length);q.translate(V(x,y,z));return q
+
+def nutz(x,y,z,angle,hexrot=0):
+ q=hex_z(4.,1.6,hexrot);q.rotate(V(0,0,0),V(0,0,1),angle);q.translate(V(x,y,z+.3));return q.cut(zc(1.05,z+.2,z+2,x,y))
+
+def to_y(q,x,y,z,turn=0):
+ q=q.copy();q.rotate(V(0,0,0),V(1,0,0),-90);q.rotate(V(0,0,0),V(0,1,0),turn);q.translate(V(x,y,z));return q
+
+def radial(q,angle):
+ q=q.copy();q.rotate(V(0,0,47),V(0,1,0),angle);return q
+
+def boxrad(x0,x1,y0,y1,width,angle):
+ return radial(Part.makeBox(x1-x0,y1-y0,width,V(x0,y0,47-width/2)),angle)
+
+def screwz(x,y,seat,length):return zc(1.,seat-length,seat,x,y).fuse(zc(1.9,seat,seat+2,x,y))
+def screwy(x,z,seat,length):return yc(1.,seat-length,seat,x,z).fuse(yc(1.9,seat,seat+2,x,z))
+
+split=math.sqrt(47.5**2-22.5**2); sphere=Part.makeSphere(47.5,V(0,0,split)); nuts=[]; screws=[]
+for i,(x,y) in enumerate(((43,4),(-43,4),(31,30),(-31,30)),1):
+ lo=lo.fuse(zc(4,split-7.2,split-.2,x,y).common(sphere));lo=lo.cut(zc(1.2,split-6,split+.1,x,y));a=math.degrees(math.atan2(-y,-x));z=split-4.8
+ lo=lo.cut(trapz(x,y,z,a));nuts.append(('Shell%d'%i,nutz(x,y,z,a),V(math.cos(math.radians(a)),math.sin(math.radians(a)),0),'lo'));screws.append(('Shell%d'%i,screwz(x,y,split+3,8),'lo'))
+print('shell done',flush=True)
+for i,(x,y) in enumerate(((-.5,-26.1),(26.6,-2.2),(-19,18)),1):
+ lo=lo.cut(zc(1.2,6.6,11.2,x,y));a=math.degrees(math.atan2(-y,-x));z=7.8
+ lo=lo.cut(trapz(x,y,z,a));nuts.append(('PCB%d'%i,nutz(x,y,z,a),V(math.cos(math.radians(a)),math.sin(math.radians(a)),0),'lo'));screws.append(('PCB%d'%i,screwz(x,y,13.5,6),'lo'))
+print('pcb done',flush=True)
+for i,sgn in enumerate((-1,1),1):
+ x=sgn*24.8;y=23;lo=lo.fuse(zc(4,11,19,x,y));lo=lo.cut(zc(1.2,13.0,19.1,x,y));a=math.degrees(math.atan2(-y,-x));z=15.3
+ lo=lo.cut(trapz(x,y,z,a));nuts.append(('SpeakerMount%d'%i,nutz(x,y,z,a),V(math.cos(math.radians(a)),math.sin(math.radians(a)),0),'lo'));screws.append(('SpeakerMount%d'%i,screwz(x,y,22,8),'lo'))
+lo=clean(lo);print('speaker mount done',lo.isValid(),len(lo.Solids),flush=True)
+# Frame fixing bosses, clipped against cylindrical aperture and spherical skin.
+for i,a in enumerate((35,145),1):
+ boss=yc(4,-31,-25,36.8).common(yc(39.95,-50,0)).cut(yc(33.2,-50,0))
+ # The sphere is centred at the shell split, not at the display centre.
+ # Rotate first; otherwise the clipping is performed about the wrong centre.
+ fr=fr.fuse(radial(boss,a).common(sphere));fr=fr.cut(radial(yc(1.2,-30.8,-24.8,36.8),a))
+ tr=to_y(slot_z(angle=180),36.8,-28.35,47);fr=fr.cut(radial(tr,a))
+ n=to_y(hex_z(4,1.6),36.8,-28.05,47,180).cut(yc(1.05,-28.1,-26.35,36.8))
+ n=radial(n,a);dx=-math.cos(math.radians(a));dz=math.sin(math.radians(a));nuts.append(('Frame%d'%i,n,V(dx,0,dz),'fr'))
+ screws.append(('Frame%d'%i,radial(screwy(36.8,47,-18.6,10),a),'fr'))
+print('frame fix done',flush=True)
+# Remove obsolete clip wings but retain the main C-ring, then add raised wings.
+clip=clip.common(yc(33.0,-31,-27))
+for a in (60,120):
+ fr=fr.fuse(radial(yc(.98,-32.9,-30.19,35.2),a))
+for i,a in enumerate((55,125),1):
+ boss=yc(3.8,-32.65,-28.8,36.2).common(yc(39.95,-50,0)).cut(yc(33.15,-50,0))
+ fr=fr.fuse(radial(boss,a).common(sphere));fr=fr.cut(radial(yc(1.2,-33.5,-28.7,36.2),a))
+ # Enter from the screen opening before fitting the display. The earlier
+ # outward slot broke the visible edge of the bezel.
+ tr=to_y(slot_z(angle=180,hexrot=30),36.2,-32.45,47);fr=fr.cut(radial(tr,a))
+ n=to_y(hex_z(4,1.6,30),36.2,-32.15,47).cut(yc(1.05,-32.2,-30.4,36.2))
+ n=radial(n,a);nuts.append(('ScreenClip%d'%i,n,V(-math.cos(math.radians(a)),0,math.sin(math.radians(a))),'fr'))
+ wing=boxrad(32.4,38.5,-28.8,-27.6,5.0,a);step=boxrad(31.8,33.0,-30.19,-27.6,4.8,a)
+ clip=clip.fuse(wing).fuse(step);clip=clip.cut(radial(yc(1.2,-28.9,-27.5,36.2),a))
+ screws.append(('ScreenClip%d'%i,radial(screwy(36.2,47,-27.6,5),a),'fr'))
+fr=clean(fr);clip=clean(clip);print('screen clips done',fr.isValid(),len(fr.Solids),clip.isValid(),len(clip.Solids),flush=True)
+# Speaker ring: relocate to allow hex nut at 23.4mm, trim away driver envelope.
+for i,sgn in enumerate((-1,1),1):
+ x=sgn*23.4
+ boss=yc(4,28.5,34.5,x,44).cut(yc(20.3,28.4,34.6,0,44))
+ cup=cup.fuse(boss);cup=cup.cut(yc(1.2,29.5,34.6,x,44))
+ turn=0 if sgn>0 else 180
+ tr=to_y(slot_z(angle=turn),x,29.9,44);cup=cup.cut(tr)
+ n=to_y(hex_z(4,1.6),x,30.2,44,turn).cut(yc(1.05,30.1,31.9,x,44));nuts.append(('SpeakerRing%d'%i,n,V(sgn,0,0),'cup'))
+ sr=sr.fuse(yc(4,34.7,35.7,x,44));sr=sr.cut(yc(1.2,34.6,35.8,x,44))
+ screws.append(('SpeakerRing%d'%i,screwy(x,44,35.7,6),'cup'))
+cup=clean(cup);sr=clean(sr)
+# The larger, standard M2 cap heads need two shallow pockets on the
+# insides of the upper shells. They do not open through the outer surface.
+ul=clean(ul.cut(yc(2.2,35.65,38.3,-23.4,44)))
+ur=clean(ur.cut(yc(2.2,35.65,38.3,23.4,44)))
+
+# Replace only the seven printable solids, in the copy of the source document.
+solids = {'LowerShell':lo,'UpperLeft':ul,'UpperRight':ur,'ScreenFrame':fr,
+          'ScreenRetainer':clip,'SpeakerBackCup':cup,'SpeakerRetainer':sr}
+for name,shape in solids.items():
+ if shape.isNull() or not shape.isValid() or len(shape.Solids)!=1:
+  raise ValueError('Invalid printable shape: '+name)
+ d.getObject(name).Shape=shape
+for name in ['ShellInsert%d'%i for i in range(1,5)]+['FrameInsert%d'%i for i in (1,2)]:
+ if d.getObject(name):d.removeObject(name)
+
+def get(name):
+ ob=d.getObject(name)
+ if ob is None or not hasattr(ob,'Shape'):raise ValueError('Missing '+name)
+ return ob
+
+def screwname(name):
+ if name.startswith('ScreenClip'):return name.replace('ScreenClip','ClipScrew')
+ for prefix in ('SpeakerMount','SpeakerRing','Shell','Frame','PCB'):
+  if name.startswith(prefix):return prefix+'Screw'+name[len(prefix):]
+ raise ValueError(name)
+
+hardware=d.addObject('App::DocumentObjectGroup','NutPocketHardware')
+hardware.Label='M2 金属螺母｜试验占位（非打印件）'
+nut_objects={}
+for name,shape,vec,host in nuts:
+ obj=d.addObject('Part::Feature','Nut'+name)
+ obj.Label='M2 六角螺母 '+name+'｜对边 4 mm、厚 1.6 mm 假设'
+ obj.Shape=shape;obj.ViewObject.ShapeColor=(.72,.56,.27);hardware.addObject(obj);nut_objects[name]=obj
+for name,shape,host in screws:
+ ob=get(screwname(name));ob.Shape=shape
+ ob.Label=name+'｜M2 机螺钉几何占位，不打印'
+
+# Replace the inherited tool envelopes too: the new heads, and two relocated
+# screen-clip screws, are at different positions from the older trial.
+access=d.addObject('App::DocumentObjectGroup','UpdatedDriverAxes')
+access.Label='螺丝刀轴包络｜Ø3 mm、按维护顺序检查｜默认隐藏'
+for name,shape,host in screws:
+ b=shape.BoundBox
+ vertical=name.startswith(('Shell','PCB','SpeakerMount'))
+ index=name[-1]
+ if name.startswith('Shell'):tool_name='ShellDriverPath'+index
+ elif name.startswith('PCB'):tool_name='PCBDriverPath'+index
+ elif name.startswith('Frame'):tool_name='FrameDriverPath'+index
+ elif name.startswith('SpeakerMount'):tool_name='SpeakerMountDriver'+index
+ elif name.startswith('SpeakerRing'):tool_name='SpeakerRingDriver'+index
+ else:tool_name='ScreenClipDriver'+index
+ tool_obj=d.getObject(tool_name)
+ if tool_obj is None:tool_obj=d.addObject('Part::Feature',tool_name)
+ if vertical:
+  tool_obj.Shape=zc(1.5,b.ZMax,b.ZMax+85,(b.XMin+b.XMax)/2,(b.YMin+b.YMax)/2)
+ else:
+  tool_obj.Shape=yc(1.5,b.YMax,b.YMax+85,(b.XMin+b.XMax)/2,(b.ZMin+b.ZMax)/2)
+ tool_obj.Label=name+'｜Ø3 mm 轴线检查，不含手柄';tool_obj.ViewObject.ShapeColor=(.95,.55,.15)
+ access.addObject(tool_obj);tool_obj.ViewObject.Visibility=False
+
+# A coupon uses the same two pocket cross sections as the assembly. It is a
+# separate printing test piece, not part of the assembled shell.
+coupon=Part.makeBox(40,14,6,V(0,0,0))
+coupon=coupon.cut(trapz(10,7,2,180,length=14))
+coupon=coupon.cut(trapz(30,7,2,0,hexrot=30,length=14))
+for x in (10,30):coupon=coupon.cut(zc(1.2,-.1,6.1,x,7))
+for x,y in ((10,3.0),(29,3.0),(31,3.0)):
+ coupon=coupon.cut(zc(.55,5.6,6.1,x,y))
+coupon=clean(coupon)
+if not coupon.isValid() or len(coupon.Solids)!=1:raise ValueError('Bad fit coupon')
+trial=d.addObject('App::DocumentObjectGroup','PrintFitTest');trial.Label='可选单独打印｜M2 孔和螺母槽试件'
+co=d.addObject('Part::Feature','FitCoupon');co.Label='试配条｜单点：窄槽；双点：宽槽';co.Shape=coupon
+co.ViewObject.ShapeColor=(.47,.65,.76);trial.addObject(co);co.ViewObject.Visibility=False
+coupon_path=os.path.join(D,'Livis_M2螺母槽试配条.stl')
+mesh=MeshPart.meshFromShape(Shape=coupon,LinearDeflection=.08,AngularDeflection=.35,Relative=False)
+mesh.write(coupon_path)
+
+note=d.getObject('PrototypeNotes')
+if note:
+ note.Notice=('试验版：15 颗 M2 金属螺钉与螺母占位；槽、PCB 孔位、屏幕和喇叭边框均待实测。'
+              '软垫不表示已验证压缩或密封；不可把简化五金件当打印零件。')
+ note.Assembly=('先侧插螺母→PCB→屏幕入框及压环→屏框由前向后安装→喇叭腔体→左右上壳。'
+                '维护 PCB 需先拆上壳、喇叭与屏框并断开实际排线。')
+d.recompute()
+
+sh={'lo':lo,'ul':ul,'ur':ur,'fr':fr,'clip':clip,'cup':cup,'sr':sr}
+proxy_names=('ScreenEnvelope','PCBPlaceholder','USBPlaceholder','AXPPlaceholder','PCBBackEnvelope',
+             'FPCEnvelope','SpeakerPlaceholder','SpeakerFrontSeal','SpeakerBackSeal','SpeakerWirePlug',
+             'SoftPad1','SoftPad2','SoftPad3',
+             'PCBWasherTop1','PCBWasherTop2','PCBWasherTop3',
+             'PCBWasherBottom1','PCBWasherBottom2','PCBWasherBottom3')
+proxies={name:get(name).Shape for name in proxy_names}
+result={'source':os.path.basename(SOURCE),'model':os.path.basename(OUTPUT),
+ 'assumptions_mm':{'nut_across_flats':4.0,'nut_thickness':1.6,'nut_hole_model':2.1,
+  'nut_pocket_across_flats':4.3,'nut_pocket_depth':1.9,'clearance_bore':2.4,
+  'wide_channel_width':round(2*4.3/math.sqrt(3),3),'screw_core_model':2.0,
+  'screw_head_diameter':3.8,'screw_head_height':2.0,
+  'speaker':'仅 Ø40 × 7 包络；边框及焊片待实测',
+  'pcb':'Ø55，三处边缘缺口只由图片估算；孔和避让区域待实测'},
+ 'mesh':{},'static_collisions_mm3':{},'nut_insertion':{},'screw_withdrawal':{},
+ 'driver_axis':{},'sampled_motion':{},'warnings':[
+ '实体和网格检查不等于切片、强度、实物装配或产品安全认证。',
+ '侧向入槽之前须先拆开对应部件；无螺钉时螺母可能滑落。',
+ '螺纹和工具手柄未建模，屏幕排线、线束、包布、接触/压缩量未验证。']}
+for name,shape in list(solids.items())+[('FitCoupon',coupon)]:
+ m=MeshPart.meshFromShape(Shape=shape,LinearDeflection=.10,AngularDeflection=.35,Relative=False)
+ result['mesh'][name]={'brep_valid':shape.isValid(),'solids':len(shape.Solids),
+   'closed':all(x.isClosed() for x in shape.Shells), 'mesh_is_solid':m.isSolid(),
+   'mesh_nonmanifold':m.hasNonManifolds(),'mesh_components':m.countComponents(),'facets':m.CountFacets}
+print('MESH COMPLETE',flush=True)
+
+# Pairwise static checks. The graphics are simplified proxies; display faces
+# and drawing decorations, which intentionally touch/overlap, are excluded.
+phys=list(solids.items())+list(proxies.items())
+for i,(name,a) in enumerate(phys):
+ for name2,b in phys[i+1:]:
+  if name in proxies and name2 in proxies:continue
+  v=vol(a,b)
+  if v>1e-5:result['static_collisions_mm3'][name+' vs '+name2]=round(v,5)
+for name,shape,host in screws:
+ for n,b in phys:
+  v=vol(shape,b)
+  if v>1e-5:result['static_collisions_mm3'][name+' screw vs '+n]=round(v,5)
+for name,shape,vec,host in nuts:
+ for n,b in phys:
+  v=vol(shape,b)
+  if v>1e-5:result['static_collisions_mm3'][name+' nut vs '+n]=round(v,5)
+ for other,screw,unused in screws:
+  v=vol(shape,screw)
+  if v>1e-5:result['static_collisions_mm3'][name+' nut vs '+other+' screw']=round(v,5)
+print('STATIC COMPLETE',result['static_collisions_mm3'],flush=True)
+
+# Full swept hexagonal prism: the full nut (conservatively without its bore)
+# moves 12 mm along its entry direction. This checks an entire straight path,
+# not merely discrete endpoints, against the matching free-standing host.
+for name,n,vec,host in nuts:
+ b=n.BoundBox
+ if host=='lo':
+  x=(b.XMin+b.XMax)/2;y=(b.YMin+b.YMax)/2
+  a=math.degrees(math.atan2(vec.y,vec.x))
+  swept=translate(slot_z(h=1.6,length=12,angle=a,flat=4.0),x,y,b.ZMin)
+  shifted=translate(n,0,0,.10)
+  rotated=n.copy();rotated.rotate(V(x,y,(b.ZMin+b.ZMax)/2),V(0,0,1),30)
+ else:
+  x=(b.XMin+b.XMax)/2;z=(b.ZMin+b.ZMax)/2
+  a=math.degrees(math.atan2(-vec.z,vec.x))
+  swept=to_y(slot_z(h=1.6,length=12,hexrot=30 if name.startswith('ScreenClip') else 0,flat=4.0),x,b.YMin,z,a)
+  shifted=translate(n,0,.10,0)
+  rotated=n.copy();rotated.rotate(V(x,(b.YMin+b.YMax)/2,z),V(0,1,0),30)
+ result['nut_insertion'][name]={'host':host,'continuous_straight_travel_mm':12,
+  'sweep_host_intersection_mm3':round(vol(swept,sh[host]),6),
+  'shoulder_probe_mm3':round(vol(shifted,sh[host]),5),
+  'anti_rotation_probe_30deg_mm3':round(vol(rotated,sh[host]),5)}
+print('NUT PATHS COMPLETE',flush=True)
+
+# Continuous axial screw removal envelopes and Ø3 mm driver shafts, under
+# explicit service states: hat off first; the two upper shells off for all
+# internal screws; frame and cup removed before PCB; frame/cup standalone
+# for their respective retainers. Thread/driver handle/wires are not modelled.
+pcb=get('PCBPlaceholder').Shape;screen=get('ScreenEnvelope').Shape
+spk=get('SpeakerPlaceholder').Shape;usb=get('USBPlaceholder').Shape;axp=get('AXPPlaceholder').Shape
+common_front=[('lo',lo),('fr',fr),('clip',clip),('screen',screen),('PCB',pcb),('USB',usb),('AXP',axp)]
+def obstacles_for(name):
+ if name.startswith('Shell'):return [('lo',lo),('ul',ul),('ur',ur),('fr',fr),('cup',cup)]
+ if name.startswith('SpeakerMount'):return common_front+[('cup',cup),('speaker_ring',sr),('speaker',spk)]
+ if name.startswith('Frame'):return common_front
+ if name.startswith('PCB'):return [('lo',lo),('PCB',pcb),('USB',usb),('AXP',axp)]+[(x,proxies[x]) for x in proxy_names if x.startswith('PCBWasher')]
+ if name.startswith('ScreenClip'):return [('fr',fr),('clip',clip),('screen',screen)]
+ if name.startswith('SpeakerRing'):return [('cup',cup),('speaker_ring',sr),('speaker',spk)]
+ raise ValueError(name)
+for name,s,host in screws:
+ b=s.BoundBox
+ if name.startswith(('Shell','PCB','SpeakerMount')):
+  x=(b.XMin+b.XMax)/2;y=(b.YMin+b.YMax)/2;seat=b.ZMax-2;tip=b.ZMin
+  sweep=zc(1,tip,seat+16,x,y).fuse(zc(1.9,seat,seat+18,x,y))
+  tool=zc(1.5,seat+2,seat+87,x,y)
+ else:
+  x=(b.XMin+b.XMax)/2;z=(b.ZMin+b.ZMax)/2;seat=b.YMax-2;tip=b.YMin
+  sweep=yc(1,tip,seat+16,x,z).fuse(yc(1.9,seat,seat+18,x,z))
+  tool=yc(1.5,seat+2,seat+87,x,z)
+ hits={};tool_hits={}
+ for n,obj in obstacles_for(name):
+  v=vol(sweep,obj);t=vol(tool,obj)
+  if v>1e-5:hits[n]=round(v,5)
+  if t>1e-5:tool_hits[n]=round(t,5)
+ result['screw_withdrawal'][name]={'straight_travel_mm':16,'intersections_mm3':hits}
+ result['driver_axis'][name]={'shaft_diameter_mm':3,'length_mm':85,'intersections_mm3':tool_hits}
+print('SCREW PATHS COMPLETE',flush=True)
+
+# Independent sampled part paths. Real flexible cables/terminals are absent;
+# the service order above is a prerequisite. No collision between two moving
+# members of the same cartridge is claimed by these tests.
+def sampled(name,moving,obstacles,direction,maxdist,step):
+ peak=0;worst=None;checked=0
+ for i in range(int(maxdist/step)+1):
+  t=i*step;delta=V(direction.x*t,direction.y*t,direction.z*t)
+  for label,s in moving:
+   q=translate(s,delta.x,delta.y,delta.z)
+   for oname,o in obstacles:
+    if q.BoundBox.intersect(o.BoundBox):
+     v=vol(q,o);checked+=1
+     if v>peak:peak=v;worst=[t,label,oname]
+ result['sampled_motion'][name]={'step_mm':step,'travel_mm':maxdist,'tested_overlapping_bounds':checked,
+    'max_intersection_mm3':round(peak,5),'worst':worst}
+ print('MOTION',name,result['sampled_motion'][name],flush=True)
+
+frame_members=[('frame',fr),('retainer',clip),('screen',screen)] + [(n,proxies[n]) for n in ('SoftPad1','SoftPad2','SoftPad3')] + [
+ ('Nut'+nm,n) for nm,n,vec,h in nuts if nm.startswith(('Frame','ScreenClip'))] + [
+ (nm,s) for nm,s,h in screws if nm.startswith('ScreenClip')]
+# Check changes to the source frame paths using 4 mm spacing; then check the
+# fully revised retainer and display individually at 1 mm steps.
+sampled('frame_cartridge_forward_upper_cup_screws_removed',frame_members,
+        [('lo',lo),('PCB',pcb),('USB',usb),('AXP',axp)],V(0,-1,0),48,4)
+sampled('screen_retainer_back_on_separate_frame',[('clip',clip)],
+        [('frame',fr),('screen',screen)],V(0,1,0),14,1)
+sampled('screen_back_after_retainer_removed',[('screen',screen)],
+        [('frame',fr)],V(0,1,0),14,1)
+cup_members=[('cup',cup),('ring',sr),('speaker',spk)]+[(nm,proxies[nm]) for nm in ('SpeakerFrontSeal','SpeakerBackSeal','SpeakerWirePlug')]+[
+ ('Nut'+nm,n) for nm,n,vec,h in nuts if nm.startswith('SpeakerRing')]+[(nm,s) for nm,s,h in screws if nm.startswith('SpeakerRing')]
+sampled('speaker_cartridge_up_upper_mount_screws_removed',cup_members,
+        [('lo',lo),('fr',fr),('PCB',pcb),('USB',usb),('AXP',axp)],V(0,0,1),32,4)
+sampled('speaker_ring_back_separate_cup_screws_removed',[('ring',sr)],
+        [('cup',cup),('speaker',spk)],V(0,1,0),12,1)
+sampled('speaker_back_after_ring_removed',[('speaker',spk)],
+        [('cup',cup)],V(0,1,0),12,1)
+sampled('pcb_up_frame_cup_screws_removed',[(n,proxies[n]) for n in ('PCBPlaceholder','USBPlaceholder','AXPPlaceholder','PCBBackEnvelope')],
+        [('lo',lo)],V(0,0,1),32,4)
+upper_obstacles=[('lo',lo),('frame',fr),('screen',screen),('PCB',pcb),('USB',usb),('AXP',axp),
+                 ('cup',cup),('speaker_ring',sr),('speaker',spk)]+[(nm,s) for nm,s,h in screws if nm.startswith('SpeakerRing')]
+sampled('upper_left_outward_shell_screws_removed',[('upper_left',ul)],upper_obstacles+[('upper_right',ur)],
+        V(-1,0,.5),20,2)
+sampled('upper_right_outward_shell_screws_removed',[('upper_right',ur)],upper_obstacles+[('upper_left',ul)],
+        V(1,0,.5),20,2)
+
+# Save the reviewable state even if a collision is discovered: the JSON and
+# accompanying report must surface those limitations rather than hiding them.
+d.recompute();d.saveAs(OUTPUT)
+with open(REPORT,'w',encoding='utf-8') as f:json.dump(result,f,ensure_ascii=False,indent=2)
+print('SAVED',OUTPUT,flush=True)
+print('REPORT',REPORT,flush=True)
+
+# Render views without saving their temporary visibility/placements back into
+# the assembly. The exploded image illustrates parts, not a motion proof.
+def camera(view,position,target,height):
+ back=position.sub(target);distance=back.Length;back.normalize()
+ horizontal=V(0,0,1).cross(back);horizontal.normalize()
+ up=back.cross(horizontal);up.normalize()
+ rot=App.Rotation(horizontal,up,back,'ZXY');axis=rot.Axis
+ view.setCamera('#Inventor V2.1 ascii\nOrthographicCamera {\n'
+  'viewportMapping ADJUST_CAMERA\nposition %.8f %.8f %.8f\n'
+  'orientation %.8f %.8f %.8f %.8f\nnearDistance 0.1\nfarDistance 1000\n'
+  'aspectRatio 1.333333\nfocalDistance %.8f\nheight %.8f\n}' %
+  (position.x,position.y,position.z,axis.x,axis.y,axis.z,rot.Angle,distance,height))
+ Gui.updateGui();time.sleep(.35);Gui.updateGui()
+view=Gui.activeDocument().activeView();view.setCameraType('Orthographic')
+draw=[o for o in d.Objects if o.TypeId=='Part::Feature']
+visible={o.Name:o.ViewObject.Visibility for o in draw}
+transparency={o.Name:o.ViewObject.Transparency for o in draw}
+placements={o.Name:App.Placement(o.Placement) for o in draw}
+def show(names):
+ for o in draw:o.ViewObject.Visibility=o.Name in names
+ Gui.updateGui()
+def pic(name,position,target,height):
+ camera(view,position,target,height)
+ view.saveImage(os.path.join(D,name),1600,1200,'White')
+
+def offset(names,delta):
+ for name in names:
+  ob=d.getObject(name)
+  if ob:
+   p=App.Placement(placements[name]);p.Base=p.Base.add(delta);ob.Placement=p
+
+def restore():
+ for ob in draw:
+  ob.Placement=placements[ob.Name];ob.ViewObject.Transparency=transparency[ob.Name]
+ d.recompute()
+
+exterior={'LowerShell','UpperLeft','UpperRight','ScreenFrame','ScreenEnvelope','ScreenActive',
+ 'Preview_EyeL','Preview_EyeR','Preview_EyeHighlightL','Preview_EyeHighlightR',
+ 'HatReference','HatBand','PivotL','PivotR','LinkL','LinkR','HandL','HandR'}
+show(exterior)
+pic('Livis_螺母槽结构_正面.png',V(0,-250,52),V(0,0,52),145)
+pic('Livis_螺母槽结构_侧面.png',V(250,0,52),V(0,0,52),145)
+
+screw_names={screwname(n) for n,s,h in screws}
+nut_names={'Nut'+n for n,s,vec,h in nuts}
+inside={'LowerShell','ScreenFrame','ScreenEnvelope','ScreenRetainer','PCBPlaceholder','USBPlaceholder',
+ 'AXPPlaceholder','SpeakerPlaceholder','SpeakerBackCup','SpeakerRetainer','SpeakerFrontSeal','SpeakerBackSeal',
+ 'SpeakerWirePlug','SoftPad1','SoftPad2','SoftPad3'} | screw_names | nut_names
+show(inside);get('LowerShell').ViewObject.Transparency=65;get('ScreenFrame').ViewObject.Transparency=50
+get('SpeakerBackCup').ViewObject.Transparency=60
+pic('Livis_螺母槽结构_内部.png',V(190,240,155),V(0,0,35),120)
+restore()
+
+frame_detail={'ScreenFrame','ScreenEnvelope','ScreenRetainer','SoftPad1','SoftPad2','SoftPad3',
+ 'ClipScrew1','ClipScrew2','FrameScrew1','FrameScrew2',
+ 'NutFrame1','NutFrame2','NutScreenClip1','NutScreenClip2'}
+show(frame_detail);get('ScreenFrame').ViewObject.Transparency=45
+get('ScreenEnvelope').ViewObject.Transparency=60
+pic('Livis_螺母槽结构_屏框背面.png',V(0,210,26),V(0,-30,25),60)
+restore()
+
+exploded=inside | {'UpperLeft','UpperRight'}
+show(exploded)
+offset(['UpperLeft'],V(-16,0,22));offset(['UpperRight'],V(16,0,22))
+offset(['ShellScrew%d'%i for i in range(1,5)],V(0,0,28))
+frame_names=['ScreenFrame','ScreenEnvelope','ScreenRetainer','SoftPad1','SoftPad2','SoftPad3',
+ 'ClipScrew1','ClipScrew2','NutFrame1','NutFrame2','NutScreenClip1','NutScreenClip2']
+offset(frame_names,V(0,-25,0));offset(['FrameScrew1','FrameScrew2'],V(0,-12,0))
+offset(['PCBPlaceholder','USBPlaceholder','AXPPlaceholder','PCBScrew1','PCBScrew2','PCBScrew3'],V(0,0,10))
+offset(['SpeakerBackCup','SpeakerBackSeal','SpeakerWirePlug','NutSpeakerRing1','NutSpeakerRing2'],V(0,0,24))
+offset(['SpeakerPlaceholder'],V(0,12,24))
+offset(['SpeakerRetainer','SpeakerFrontSeal','SpeakerRingScrew1','SpeakerRingScrew2'],V(0,24,24))
+offset(['SpeakerMountScrew1','SpeakerMountScrew2'],V(0,0,32))
+get('LowerShell').ViewObject.Transparency=35;get('SpeakerBackCup').ViewObject.Transparency=20
+d.recompute()
+pic('Livis_螺母槽结构_分解.png',V(205,240,180),V(0,0,47),180)
+restore()
+
+# See the two fit-pocket styles and purchased metal proxies through the
+# transparent coupon; the annotated guide explains the 1-dot / 2-dot marks.
+show({'FitCoupon'});co.ViewObject.Transparency=43
+temporary=[]
+for i,(x,ang,hrot) in enumerate(((10,180,0),(30,0,30)),1):
+ for suffix,shape,color in (('Nut',nutz(x,7,2,ang,hrot),(.75,.58,.30)),
+                            ('Screw',screwz(x,7,6,4),(.52,.55,.59))):
+  ob=d.addObject('Part::Feature','TempCoupon%s%d'%(suffix,i));ob.Shape=shape
+  ob.ViewObject.ShapeColor=color;temporary.append(ob)
+d.recompute()
+pic('Livis_M2螺母槽试配条.png',V(65,-72,60),V(20,7,3),58)
+for ob in temporary:d.removeObject(ob.Name)
+restore()
+for ob in draw:ob.ViewObject.Visibility=visible[ob.Name]
+d.recompute()
+print('RENDERED six previews',flush=True)
+if STANDALONE:
+ sys.stdout.flush();sys.stderr.flush();os._exit(0)

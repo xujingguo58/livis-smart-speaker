@@ -1,0 +1,409 @@
+{
+  "source": "Livis_95mm_40mm喇叭结构试验.FCStd",
+  "model": "Livis_95mm_螺母槽结构试验.FCStd",
+  "assumptions_mm": {
+    "nut_across_flats": 4.0,
+    "nut_thickness": 1.6,
+    "nut_hole_model": 2.1,
+    "nut_pocket_across_flats": 4.3,
+    "nut_pocket_depth": 1.9,
+    "clearance_bore": 2.4,
+    "wide_channel_width": 4.965,
+    "screw_core_model": 2.0,
+    "screw_head_diameter": 3.8,
+    "screw_head_height": 2.0,
+    "speaker": "仅 Ø40 × 7 包络；边框及焊片待实测",
+    "pcb": "Ø55，三处边缘缺口只由图片估算；孔和避让区域待实测"
+  },
+  "mesh": {
+    "LowerShell": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 12564
+    },
+    "UpperLeft": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 5848
+    },
+    "UpperRight": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 5970
+    },
+    "ScreenFrame": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 7094
+    },
+    "ScreenRetainer": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 848
+    },
+    "SpeakerBackCup": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 2488
+    },
+    "SpeakerRetainer": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 844
+    },
+    "FitCoupon": {
+      "brep_valid": true,
+      "solids": 1,
+      "closed": true,
+      "mesh_is_solid": true,
+      "mesh_nonmanifold": false,
+      "mesh_components": 1,
+      "facets": 1080
+    }
+  },
+  "static_collisions_mm3": {},
+  "nut_insertion": {
+    "Shell1": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "Shell2": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "Shell3": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "Shell4": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "PCB1": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "PCB2": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "PCB3": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "SpeakerMount1": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "SpeakerMount2": {
+      "host": "lo",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "Frame1": {
+      "host": "fr",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "Frame2": {
+      "host": "fr",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "ScreenClip1": {
+      "host": "fr",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.21124
+    },
+    "ScreenClip2": {
+      "host": "fr",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.21124
+    },
+    "SpeakerRing1": {
+      "host": "cup",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    },
+    "SpeakerRing2": {
+      "host": "cup",
+      "continuous_straight_travel_mm": 12,
+      "sweep_host_intersection_mm3": 0.0,
+      "shoulder_probe_mm3": 0.93325,
+      "anti_rotation_probe_30deg_mm3": 0.28166
+    }
+  },
+  "screw_withdrawal": {
+    "Shell1": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "Shell2": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "Shell3": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "Shell4": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "PCB1": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "PCB2": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "PCB3": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "SpeakerMount1": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "SpeakerMount2": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "Frame1": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "Frame2": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "ScreenClip1": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "ScreenClip2": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "SpeakerRing1": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    },
+    "SpeakerRing2": {
+      "straight_travel_mm": 16,
+      "intersections_mm3": {}
+    }
+  },
+  "driver_axis": {
+    "Shell1": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "Shell2": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "Shell3": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "Shell4": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "PCB1": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "PCB2": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "PCB3": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "SpeakerMount1": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "SpeakerMount2": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "Frame1": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "Frame2": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "ScreenClip1": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "ScreenClip2": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "SpeakerRing1": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    },
+    "SpeakerRing2": {
+      "shaft_diameter_mm": 3,
+      "length_mm": 85,
+      "intersections_mm3": {}
+    }
+  },
+  "sampled_motion": {
+    "frame_cartridge_forward_upper_cup_screws_removed": {
+      "step_mm": 4,
+      "travel_mm": 48,
+      "tested_overlapping_bounds": 30,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "screen_retainer_back_on_separate_frame": {
+      "step_mm": 1,
+      "travel_mm": 14,
+      "tested_overlapping_bounds": 15,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "screen_back_after_retainer_removed": {
+      "step_mm": 1,
+      "travel_mm": 14,
+      "tested_overlapping_bounds": 15,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "speaker_cartridge_up_upper_mount_screws_removed": {
+      "step_mm": 4,
+      "travel_mm": 32,
+      "tested_overlapping_bounds": 26,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "speaker_ring_back_separate_cup_screws_removed": {
+      "step_mm": 1,
+      "travel_mm": 12,
+      "tested_overlapping_bounds": 0,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "speaker_back_after_ring_removed": {
+      "step_mm": 1,
+      "travel_mm": 12,
+      "tested_overlapping_bounds": 8,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "pcb_up_frame_cup_screws_removed": {
+      "step_mm": 4,
+      "travel_mm": 32,
+      "tested_overlapping_bounds": 35,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "upper_left_outward_shell_screws_removed": {
+      "step_mm": 2,
+      "travel_mm": 20,
+      "tested_overlapping_bounds": 58,
+      "max_intersection_mm3": 0,
+      "worst": null
+    },
+    "upper_right_outward_shell_screws_removed": {
+      "step_mm": 2,
+      "travel_mm": 20,
+      "tested_overlapping_bounds": 58,
+      "max_intersection_mm3": 0,
+      "worst": null
+    }
+  },
+  "warnings": [
+    "实体和网格检查不等于切片、强度、实物装配或产品安全认证。",
+    "侧向入槽之前须先拆开对应部件；无螺钉时螺母可能滑落。",
+    "螺纹和工具手柄未建模，屏幕排线、线束、包布、接触/压缩量未验证。"
+  ]
+}
