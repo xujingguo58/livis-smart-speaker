@@ -1,0 +1,437 @@
+# -*- coding: utf-8 -*-
+"""Move the recessed Type-C aperture up and align the right PCB post.
+
+FreeCAD GUI macro. It reads the saved source via a temporary copy and writes
+the complete model beside this macro, with trial outputs in 试配/TypeC位置修正.
+All dimensions are provisional millimetres, not measured part specifications.
+Re-running overwrites the generated files at those locations.
+"""
+import hashlib
+import json
+import math
+import os
+import shutil
+import tempfile
+
+import FreeCAD as App
+import FreeCADGui as Gui
+import MeshPart
+import Part
+from PySide6 import QtCore, QtWidgets
+
+
+V = App.Vector
+macro_file = globals().get('__file__')
+ROOT = (os.path.dirname(os.path.abspath(macro_file)) if macro_file else
+        os.path.expanduser('~/workspace/01code/speaker/docs/mechanical/freecad'))
+OUT = os.path.join(ROOT, '试配', 'TypeC位置修正')
+SOURCE = os.path.join(ROOT, '依赖', 'Livis_95mm_螺母槽结构试验.FCStd')
+if not os.path.isfile(SOURCE):
+    raise RuntimeError('Missing source FCStd: ' + SOURCE)
+os.makedirs(OUT, exist_ok=True)
+with open(SOURCE, 'rb') as f:
+    SOURCE_SHA256 = hashlib.sha256(f.read()).hexdigest()
+
+# Measured approximately by the user; values below remain fit-test assumptions.
+USB_RISE = 2.5
+PORT_W, PORT_H, PORT_R = 10.0, 4.5, 2.25
+POCKET_W, POCKET_H, POCKET_R = 22.0, 16.0, 3.0
+OUTER_W, OUTER_H, OUTER_R = 24.0, 18.0, 4.0
+INNER_W, INNER_H, INNER_R = 18.0, 12.0, 2.0
+POCKET_Z = 10.0 + USB_RISE
+BACKPLATE_INNER_Y, BACKPLATE_OUTER_Y = 27.8, 29.0
+SAMPLE_TOP, SAMPLE_RADIUS, SAMPLE_REAR_HALF_W = 23.0, 31.2, 13.0
+OLD_PCB_POINTS = [(-0.5, -26.1), (26.6, -2.2), (-19.0, 18.0)]
+PCB_POINTS = [(-0.5, -26.1), (26.6, 0.0), (-19.0, 18.0)]
+
+
+def rounded_profile_y(w, h, r, y0, y1, zc):
+    length = y1 - y0
+    parts = []
+    if w - 2 * r > 1e-6:
+        parts.append(Part.makeBox(w - 2 * r, length, h, V(-w / 2 + r, y0, zc - h / 2)))
+    if h - 2 * r > 1e-6:
+        parts.append(Part.makeBox(w, length, h - 2 * r, V(-w / 2, y0, zc - h / 2 + r)))
+    for x in (-w / 2 + r, w / 2 - r):
+        for z in set((zc - h / 2 + r, zc + h / 2 - r)):
+            parts.append(Part.makeCylinder(r, length, V(x, y0, z), V(0, 1, 0)))
+    return parts[0].multiFuse(parts[1:]).removeSplitter()
+
+
+def hex_prism(flat, height):
+    radius = flat / math.sqrt(3)
+    pts = [V(radius * math.cos(math.radians(60 * i)),
+             radius * math.sin(math.radians(60 * i)), 0) for i in range(6)]
+    pts.append(pts[0])
+    return Part.Face(Part.makePolygon(pts)).extrude(V(0, 0, height))
+
+
+def moved_pcb_slot():
+    a = hex_prism(4.3, 1.9)
+    b = a.copy()
+    b.translate(V(12, 0, 0))
+    middle = Part.makeBox(12, 4.3, 1.9, V(0, -2.15, 0))
+    shape = a.fuse(middle).fuse(b)
+    shape.rotate(V(0, 0, 0), V(0, 0, 1), 180)
+    shape.translate(V(26.6, 0, 7.8))
+    return shape
+
+
+def relocate_pcb_post(lower):
+    radius = 47.5
+    centre = math.sqrt(radius * radius - 22.5 ** 2)
+    outer = Part.makeSphere(radius, V(0, 0, centre)).common(
+        Part.makeBox(200, 200, 101, V(-100, -100, -1)))
+    inner = Part.makeSphere(radius - 2.2, V(0, 0, centre)).common(
+        Part.makeBox(200, 200, 100, V(-100, -100, 2.2)))
+    base_shell = outer.cut(inner).removeSplitter()
+    old_region = Part.makeCylinder(3.55, 13, V(26.6, -2.2, -1))
+    # Keep the existing spherical shell while removing the former local pillar.
+    retained = lower.common(old_region).common(base_shell)
+    result = lower.cut(old_region).fuse(retained)
+    new_post = Part.makeCylinder(3.5, 9.5, V(26.6, 0, 1.6)).common(outer)
+    result = result.fuse(new_post)
+    # Reproduce the original nominal blind-hole and nut-slot cross sections.
+    result = result.cut(Part.makeCylinder(1.05, 5.2, V(26.6, 0, 6.5)))
+    result = result.cut(Part.makeCylinder(1.2, 4.6, V(26.6, 0, 6.6)))
+    return result.cut(moved_pcb_slot()).removeSplitter()
+
+
+def make_pcb_reference(points):
+    shape = Part.makeCylinder(27.5, 1.6, V(0, 0, 11.5))
+    for x, y in points:
+        shape = shape.cut(Part.makeCylinder(2.2, 1.8, V(x, y, 11.4)))
+    return shape.removeSplitter()
+
+
+def make_pcb_underside_envelope(points, fpc):
+    shape = Part.makeCylinder(27.5, 5.0, V(0, 0, 6.5))
+    for x, y in points:
+        shape = shape.cut(Part.makeCylinder(3.6, 5.2, V(x, y, 6.4)))
+    return shape.cut(fpc).removeSplitter()
+
+
+def moved_pcb_nut():
+    nut = hex_prism(4.0, 1.6)
+    nut.rotate(V(0, 0, 0), V(0, 0, 1), 180)
+    nut.translate(V(26.6, 0, 8.1))
+    return nut.cut(Part.makeCylinder(1.05, 1.8, V(26.6, 0, 8.0)))
+
+
+def volume_intersection(a, b):
+    return a.common(b).Volume if a.BoundBox.intersect(b.BoundBox) else 0.0
+
+
+def mesh_checked(shape):
+    mesh = MeshPart.meshFromShape(Shape=shape, LinearDeflection=0.05,
+                                  AngularDeflection=0.2, Relative=False)
+    if not mesh.isSolid() or mesh.hasNonManifolds() or mesh.countComponents() != 1:
+        raise RuntimeError('Export mesh is not one closed manifold.')
+    return mesh
+
+
+def settle_view(view, method):
+    if hasattr(view, method):
+        getattr(view, method)()
+    else:
+        Gui.runCommand({'viewBack': 'Std_ViewRear',
+                        'viewTop': 'Std_ViewTop',
+                        'viewIsometric': 'Std_ViewIsometric'}[method])
+    view.fitAll()
+    Gui.updateGui()
+    app = QtWidgets.QApplication.instance()
+    if app:
+        flags = QtCore.QEventLoop.ExcludeUserInputEvents | QtCore.QEventLoop.ExcludeSocketNotifiers
+        app.processEvents(flags, 20)
+        QtCore.QThread.msleep(20)
+        app.processEvents(flags, 20)
+    view.fitAll()
+
+
+full_path = os.path.join(ROOT, 'Livis_95mm_当前模型.FCStd')
+sample_path = os.path.join(OUT, 'Livis_TypeC位置修正验证件.FCStd')
+stl_path = os.path.join(OUT, 'Livis_TypeC位置修正验证件.stl')
+rear_png = os.path.join(OUT, 'Livis_TypeC位置修正_主模型背面.png')
+sample_png = os.path.join(OUT, 'Livis_TypeC位置修正_验证件立体.png')
+sample_rear_png = os.path.join(OUT, 'Livis_TypeC位置修正_验证件背面.png')
+sample_top_png = os.path.join(OUT, 'Livis_TypeC位置修正_验证件俯视.png')
+report_path = os.path.join(OUT, '验证结果.json')
+
+with tempfile.TemporaryDirectory(prefix='livis_typec_source_') as tempdir:
+    copied_source = os.path.join(tempdir, 'saved_source.FCStd')
+    shutil.copy2(SOURCE, copied_source)
+    doc = App.openDocument(copied_source)
+    lower_obj = doc.getObject('LowerShell')
+    lower_old = lower_obj.Shape.copy()
+    changed_names = ['PCBPlaceholder', 'PCBBackEnvelope', 'USBPlaceholder',
+                     'PCBScrew2', 'PCBWasherTop2', 'PCBWasherBottom2',
+                     'PCBDriverPath2', 'NutPCB2']
+    original_shapes = {name: doc.getObject(name).Shape.copy() for name in changed_names}
+    lower_relocated = relocate_pcb_post(lower_old)
+    if not lower_relocated.isValid() or len(lower_relocated.Solids) != 1:
+        raise RuntimeError('Relocated PCB post did not produce one valid solid.')
+    doc.getObject('PCBPlaceholder').Shape = make_pcb_reference(PCB_POINTS)
+    doc.getObject('PCBPlaceholder').Label = 'PCB Ø55｜3点支柱按试配修正，缺口待实测'
+    if hasattr(doc.getObject('PCBPlaceholder'), 'MountingStatus'):
+        doc.getObject('PCBPlaceholder').MountingStatus = (
+            '3点支撑暂从 y=-2.2 移到 y=0；其他缺口仍待实测。'
+            'Type-C 与圆形板片重叠仅表示中置连接器示意，真实PCB开槽未建模。')
+    doc.getObject('PCBBackEnvelope').Shape = make_pcb_underside_envelope(
+        PCB_POINTS, doc.getObject('FPCEnvelope').Shape)
+    for name in ('PCBScrew2', 'PCBWasherTop2', 'PCBWasherBottom2', 'PCBDriverPath2'):
+        shifted = original_shapes[name].copy()
+        shifted.translate(V(0, 2.2, 0))
+        doc.getObject(name).Shape = shifted
+    doc.getObject('NutPCB2').Shape = moved_pcb_nut()
+    usb = original_shapes['USBPlaceholder'].copy()
+    usb.translate(V(0, 0, USB_RISE))
+    doc.getObject('USBPlaceholder').Shape = usb
+    doc.getObject('USBPlaceholder').Label = 'Type-C 中置高度示意｜上移 2.5 mm，真实开槽待测'
+    usb_box = usb.BoundBox
+    pcb_box = doc.getObject('PCBPlaceholder').Shape.BoundBox
+    port_z = (usb_box.ZMin + usb_box.ZMax) / 2
+    if abs((usb_box.XMin + usb_box.XMax) / 2) > 0.01:
+        raise RuntimeError('Source USB is no longer centred on x=0; update the interface.')
+    if BACKPLATE_INNER_Y - pcb_box.YMax < 0.299:
+        raise RuntimeError('Source PCB no longer has the assumed 0.3 mm model gap.')
+
+    pocket = rounded_profile_y(POCKET_W, POCKET_H, POCKET_R,
+                                BACKPLATE_OUTER_Y, 60, POCKET_Z)
+    outer = rounded_profile_y(OUTER_W, OUTER_H, OUTER_R,
+                              BACKPLATE_INNER_Y, 60, POCKET_Z)
+    inner = rounded_profile_y(INNER_W, INNER_H, INNER_R,
+                              BACKPLATE_INNER_Y - 0.1, 60.1, POCKET_Z)
+    sphere = Part.makeSphere(47.5, V(0, 0, math.sqrt(47.5 ** 2 - 22.5 ** 2)))
+    sphere = sphere.common(Part.makeBox(200, 200, 100, V(-100, -100, 0)))
+    frame = outer.cut(inner).common(sphere)
+    backplate = rounded_profile_y(OUTER_W, OUTER_H, OUTER_R,
+                                   BACKPLATE_INNER_Y, BACKPLATE_OUTER_Y,
+                                   POCKET_Z).common(sphere)
+    port = rounded_profile_y(PORT_W, PORT_H, PORT_R,
+                             BACKPLATE_INNER_Y - 0.1, 60, port_z)
+    lower_new = lower_relocated.cut(pocket).fuse(frame).fuse(backplate).cut(port).removeSplitter()
+    if not lower_new.isValid() or len(lower_new.Solids) != 1 or not all(s.isClosed() for s in lower_new.Shells):
+        raise RuntimeError('Updated lower shell is not one valid closed solid.')
+
+    # Posts 1 and 3 must remain unchanged; post 2 was intentionally relocated.
+    post_diffs = {}
+    for i in (1, 3):
+        x, y = PCB_POINTS[i - 1]
+        region = Part.makeCylinder(3.6, 12.1, V(x, y, -1))
+        removed = lower_old.common(region).cut(lower_new).Volume
+        added = lower_new.common(region).cut(lower_old).Volume
+        post_diffs[str(i)] = [round(removed, 6), round(added, 6)]
+        if max(removed, added) > 1e-5:
+            raise RuntimeError('PCB post geometry changed unexpectedly: %d' % i)
+
+    # A hypothetical plug, NOT the purchased cable: rectangular tip and body.
+    # The body stops at the recessed face; the real metal tip and mating depth
+    # must be measured. This replaces the obsolete original deep-tunnel proxy.
+    tip_y0 = usb_box.YMax
+    shoulder_y = BACKPLATE_OUTER_Y + 0.05
+    tip = Part.makeBox(8.4, shoulder_y - tip_y0, 2.6,
+                       V(-4.2, tip_y0, port_z - 1.3))
+    head = Part.makeBox(14.0, 60 - shoulder_y, 8.0,
+                        V(-7.0, shoulder_y, port_z - 4.0))
+    plug_proxy = Part.makeCompound([tip, head])
+
+    obstacles = ['UpperLeft', 'UpperRight', 'ScreenFrame', 'ScreenRetainer',
+                 'ScreenEnvelope', 'PCBPlaceholder', 'USBPlaceholder',
+                 'PCBBackEnvelope', 'AXPPlaceholder', 'FPCEnvelope',
+                 'SpeakerBackCup', 'SpeakerRetainer', 'SpeakerPlaceholder',
+                 'SpeakerWirePlug']
+    for prefix, count in [('PCBScrew', 3), ('NutPCB', 3), ('ShellScrew', 4),
+                          ('SpeakerMountScrew', 2), ('FrameScrew', 2)]:
+        obstacles += [prefix + str(i) for i in range(1, count + 1)]
+    collisions = {}
+    for name in obstacles:
+        obj = doc.getObject(name)
+        if obj is None:
+            raise RuntimeError('Missing source object: ' + name)
+        before = volume_intersection(lower_old, original_shapes.get(name, obj.Shape))
+        after = volume_intersection(lower_new, obj.Shape)
+        collisions[name] = [round(before, 6), round(after, 6)]
+        if after > 1e-5:
+            raise RuntimeError('New static interference with ' + name)
+    for name, probe in [('example_tip', tip), ('example_plug_body', head)]:
+        if volume_intersection(lower_new, probe) > 1e-5:
+            raise RuntimeError('New port blocks simplified plug probe: ' + name)
+
+    # Test the relocated nut's side-entry path with the corresponding part separate.
+    nut_path = []
+    for step in (0, 2, 4, 6, 8, 10, 12):
+        moved_nut = doc.getObject('NutPCB2').Shape.copy()
+        moved_nut.translate(V(-step, 0, 0))
+        nut_path.append(round(volume_intersection(lower_new, moved_nut), 6))
+    if max(nut_path) > 1e-5:
+        raise RuntimeError('Relocated PCB nut side-entry sample is blocked.')
+    driver_overlap = volume_intersection(lower_new, doc.getObject('PCBDriverPath2').Shape)
+    if driver_overlap > 1e-5:
+        raise RuntimeError('Relocated PCB screwdriver axis is blocked by the lower shell.')
+    # The solid USB proxy intentionally intersects the simplistic PCB disc;
+    # a real mid-mount PCB cutout has not been measured and is not modeled.
+    usb_pcb_proxy_overlap = volume_intersection(usb, doc.getObject('PCBPlaceholder').Shape)
+    tip_pcb_proxy_overlap = volume_intersection(tip, doc.getObject('PCBPlaceholder').Shape)
+
+    # Existing installation path sampling (not a real flexible-cable simulation).
+    pcb_lift = {}
+    for name in ['PCBPlaceholder', 'USBPlaceholder', 'PCBBackEnvelope', 'AXPPlaceholder']:
+        vals = []
+        for dz in (0, 1, 2, 4, 8, 16, 32):
+            moving = doc.getObject(name).Shape.copy()
+            moving.translate(V(0, 0, dz))
+            vals.append(round(volume_intersection(lower_new, moving), 6))
+        pcb_lift[name] = vals
+        if max(vals) > 1e-5:
+            raise RuntimeError('Sampled PCB lift path blocked: ' + name)
+
+    lower_mesh = mesh_checked(lower_new)
+    lower_obj.Shape = lower_new
+    lower_obj.Label = '01 下壳｜Type-C 上移、3点柱修正｜尺寸待实测'
+    plug = doc.getObject('USBPlugEnvelope')
+    plug.Shape = plug_proxy
+    plug.Label = '假设插头包络 14×8 / 金属端 8.4×2.6｜未实测，不打印'
+    note = doc.getObject('PrototypeNotes')
+    if note and hasattr(note, 'Notice'):
+        note.Notice += (' Type-C 中心试验性上移 2.5 mm；PCB 3点支柱移动到 y=0。'
+                        '接口与圆板占位重叠为中置示意，真实 PCB 开槽未知；螺孔堵塞未处理。')
+    doc.Label = 'Livis 95 mm｜Type-C 与 3点支柱位置修正（试验）'
+    doc.recompute()
+
+    # Full-assembly rear view; visibility changes are restored before saving.
+    draw = [o for o in doc.Objects if hasattr(o, 'Shape') and hasattr(o, 'ViewObject')]
+    saved_visibility = {o.Name: o.ViewObject.Visibility for o in draw}
+    for o in draw:
+        o.ViewObject.Visibility = o.Name in {'LowerShell', 'UpperLeft', 'UpperRight',
+                                             'PCBPlaceholder', 'USBPlaceholder'}
+    view = Gui.activeDocument().activeView()
+    settle_view(view, 'viewBack')
+    view.saveImage(rear_png, 1200, 1000, 'White')
+    for o in draw:
+        o.ViewObject.Visibility = saved_visibility[o.Name]
+    settle_view(view, 'viewIsometric')
+    doc.saveAs(full_path)
+
+    # Compact crop: full PCB footprint + 26 mm wide rear area, z=0..23 mm.
+    clip = lower_new.common(Part.makeBox(200, 200, SAMPLE_TOP + 1, V(-100, -100, -1)))
+    keep = Part.makeCylinder(SAMPLE_RADIUS, SAMPLE_TOP + 2, V(0, 0, -1)).fuse(
+        Part.makeBox(2 * SAMPLE_REAR_HALF_W, 60, SAMPLE_TOP + 2,
+                     V(-SAMPLE_REAR_HALF_W, 0, -1)))
+    raw = clip.common(keep).removeSplitter()
+    if not raw.Solids:
+        raise RuntimeError('Sample crop has no solid.')
+    sample = max(raw.Solids, key=lambda s: s.Volume)
+    if not sample.isValid() or len(sample.Solids) != 1 or not all(s.isClosed() for s in sample.Shells):
+        raise RuntimeError('Sample is not one valid closed solid.')
+    regions = {
+        'PCB_footprint': Part.makeCylinder(27.5, SAMPLE_TOP + 1, V(0, 0, -1)),
+        'TypeC_region': Part.makeBox(2 * SAMPLE_REAR_HALF_W, 40, SAMPLE_TOP + 1,
+                                    V(-SAMPLE_REAR_HALF_W, 24.5, -1)),
+    }
+    for i, (x, y) in enumerate(PCB_POINTS, 1):
+        regions['PCB_post_' + str(i)] = Part.makeCylinder(3.6, 12.1, V(x, y, -1))
+    sample_missing = {}
+    for name, region in regions.items():
+        missing = clip.common(region).cut(sample).Volume
+        sample_missing[name] = round(missing, 6)
+        if missing > 1e-5:
+            raise RuntimeError('Sample is missing important geometry: ' + name)
+    if volume_intersection(sample, plug_proxy) > 1e-5:
+        raise RuntimeError('Sample blocks the simplified plug proxy.')
+    sample_mesh = mesh_checked(sample)
+    sample_mesh.write(stl_path)
+    b = sample_mesh.BoundBox
+
+    sample_doc = App.newDocument('Livis_TypeC_Position_Fit')
+    sample_doc.Label = 'Type-C 与 3点支柱位置验证件｜螺孔堵塞未处理'
+    sample_obj = sample_doc.addObject('Part::Feature', 'TestPiece')
+    sample_obj.Label = '唯一打印件｜Type-C 和 PCB 位置验证'
+    sample_obj.Shape = sample
+    sample_obj.ViewObject.ShapeColor = (.79, .68, .51)
+    group = sample_doc.addObject('App::DocumentObjectGroup', 'Reference')
+    group.Label = '仅供对照｜PCB、Type-C 与五金（不打印）'
+    ref_names = ['PCBPlaceholder', 'USBPlaceholder', 'PCBBackEnvelope',
+                 'USBPlugEnvelope', 'AXPPlaceholder']
+    for i in range(1, 4):
+        ref_names += ['PCBScrew%d' % i, 'NutPCB%d' % i,
+                      'PCBWasherBottom%d' % i, 'PCBWasherTop%d' % i]
+    for name in ref_names:
+        src = doc.getObject(name)
+        obj = sample_doc.addObject('Part::Feature', name)
+        obj.Label = src.Label + '｜参考，不打印'
+        obj.Shape = src.Shape.copy()
+        group.addObject(obj)
+        obj.ViewObject.Visibility = name in ('PCBPlaceholder', 'USBPlaceholder')
+        if name == 'PCBPlaceholder':
+            obj.ViewObject.ShapeColor = (.16, .57, .28)
+            obj.ViewObject.Transparency = 60
+        elif name == 'USBPlaceholder':
+            obj.ViewObject.ShapeColor = (.38, .40, .43)
+        elif name.startswith('Nut'):
+            obj.ViewObject.ShapeColor = (.72, .56, .27)
+        else:
+            obj.ViewObject.ShapeColor = (.62, .64, .67)
+    notes = sample_doc.addObject('App::DocumentObjectGroup', 'Notes')
+    notes.Label = '说明｜只打印棕色件；孔径未改，PCB开槽仅示意'
+    notes.addProperty('App::PropertyString', 'Source', 'Notes')
+    notes.Source = os.path.basename(SOURCE) + ' | SHA256 ' + SOURCE_SHA256
+    sample_doc.recompute()
+    sv = Gui.activeDocument().activeView()
+    settle_view(sv, 'viewBack')
+    sv.saveImage(sample_rear_png, 1200, 900, 'White')
+    settle_view(sv, 'viewTop')
+    sv.saveImage(sample_top_png, 1200, 1000, 'White')
+    settle_view(sv, 'viewIsometric')
+    sv.saveImage(sample_png, 1200, 900, 'White')
+    sample_doc.saveAs(sample_path)
+
+    report = {
+        'source': os.path.basename(SOURCE), 'source_sha256': SOURCE_SHA256,
+        'assumptions_mm': {'typec_rise_from_prior_model': USB_RISE,
+            'typec_centre_z': round(port_z, 3),
+            'pcb_post_2_old_xy': [26.6, -2.2], 'pcb_post_2_new_xy': [26.6, 0.0],
+            'port_width': PORT_W, 'port_height': PORT_H,
+            'rounded_port_radius': PORT_R, 'pocket_cut_width': POCKET_W,
+            'pocket_cut_height': POCKET_H, 'backplate_thickness': BACKPLATE_OUTER_Y - BACKPLATE_INNER_Y,
+            'assumed_socket_face_to_recess_surface': round(BACKPLATE_OUTER_Y - usb_box.YMax, 3),
+            'assumed_pcb_to_backplate_min_y': round(BACKPLATE_INNER_Y - pcb_box.YMax, 3),
+            'example_plug_body': '14×8', 'example_tip': '8.4×2.6; mating depth not modelled'},
+        'full_lower_shell': {'brep_valid': lower_new.isValid(), 'solids': len(lower_new.Solids),
+            'mesh_solid': lower_mesh.isSolid(), 'mesh_nonmanifold': lower_mesh.hasNonManifolds(),
+            'mesh_components': lower_mesh.countComponents(), 'mesh_facets': lower_mesh.CountFacets},
+        'pcb_post_geometry_diff_mm3': post_diffs,
+        'relocated_nut_travel_sample_mm': [0, 2, 4, 6, 8, 10, 12],
+        'relocated_nut_travel_overlap_mm3': nut_path,
+        'relocated_screwdriver_axis_overlap_mm3': round(driver_overlap, 6),
+        'static_overlap_before_after_mm3': collisions,
+        'pcb_lift_sample_z_mm': [0, 1, 2, 4, 8, 16, 32],
+        'pcb_lift_sample_overlap_mm3': pcb_lift,
+        'sample': {'brep_valid': sample.isValid(), 'solids': len(sample.Solids),
+            'mesh_solid': sample_mesh.isSolid(), 'mesh_nonmanifold': sample_mesh.hasNonManifolds(),
+            'mesh_components': sample_mesh.countComponents(), 'mesh_facets': sample_mesh.CountFacets,
+            'size_mm': [round(b.XLength, 3), round(b.YLength, 3), round(b.ZLength, 3)],
+            'critical_region_missing_mm3': sample_missing},
+        'illustrative_proxy_overlaps_mm3': {
+            'usb_with_full_round_pcb': round(usb_pcb_proxy_overlap, 6),
+            'plug_tip_with_full_round_pcb': round(tip_pcb_proxy_overlap, 6)},
+        'warnings': ['Type-C 上移 2.5 mm 是用户目测范围的试验中值，非实测定稿。',
+            'USB 与完整圆形 PCB 占位发生体积重叠：真实中置接口的 PCB 开槽未知，因此该重叠不代表实物碰撞是否存在。',
+            'PCB、接口、插头与排线均为简化占位，未进行实物或完整柔性线束模拟。',
+            '示例插头金属端不包含真实接合深度；不能保证插头可插到底。',
+            'PCB 螺孔和螺母槽的截面及公差未改变；需要单独解决实际堵孔。',
+            '未进行切片、打印、公差、强度、布套及实物试配。']}
+    with open(report_path, 'w', encoding='utf-8') as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    print('OUTPUT_FULL', full_path)
+    print('OUTPUT_SAMPLE', sample_path)
+    print('OUTPUT_STL', stl_path)
+    print('OUTPUT_REPORT', report_path)
+    print('SOURCE_SHA256', SOURCE_SHA256)
+    print('FULL_LOWER_VALID', lower_new.isValid(), len(lower_new.Solids), lower_mesh.isSolid(), lower_mesh.hasNonManifolds())
+    print('SAMPLE_VALID', sample.isValid(), len(sample.Solids), sample_mesh.isSolid(), sample_mesh.hasNonManifolds())
+    print('SAMPLE_SIZE_MM', round(b.XLength, 2), round(b.YLength, 2), round(b.ZLength, 2))
+    print('PORT_CENTRE_Z_MM', round(port_z, 3), 'RAISE_MM', USB_RISE)
+    print('PCB_POST2_XY', PCB_POINTS[1], 'NUT_PATH', nut_path)
+    print('SOCKET_FACE_TO_NEW_OUTER_FACE_MM', round(BACKPLATE_OUTER_Y - usb_box.YMax, 3))
+    print('EXAMPLE_PLUG_INTERSECTION_MM3', round(volume_intersection(lower_new, plug_proxy), 6))
+    print('ILLUSTRATIVE_USB_PCB_OVERLAP_MM3', round(usb_pcb_proxy_overlap, 6))

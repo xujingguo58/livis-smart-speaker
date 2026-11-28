@@ -1,0 +1,256 @@
+{
+  "source": "Livis_95mm_螺母槽结构试验.FCStd",
+  "source_sha256": "3559d59912c477cc738325c8f567147d403489237d18cdf3c2427ddbe3939b05",
+  "assumptions_mm": {
+    "typec_rise_from_prior_model": 2.5,
+    "typec_centre_z": 12.25,
+    "pcb_post_2_old_xy": [
+      26.6,
+      -2.2
+    ],
+    "pcb_post_2_new_xy": [
+      26.6,
+      0.0
+    ],
+    "port_width": 10.0,
+    "port_height": 4.5,
+    "rounded_port_radius": 2.25,
+    "pocket_cut_width": 22.0,
+    "pocket_cut_height": 16.0,
+    "backplate_thickness": 1.1999999999999993,
+    "assumed_socket_face_to_recess_surface": 1.921,
+    "assumed_pcb_to_backplate_min_y": 0.307,
+    "example_plug_body": "14×8",
+    "example_tip": "8.4×2.6; mating depth not modelled"
+  },
+  "full_lower_shell": {
+    "brep_valid": true,
+    "solids": 1,
+    "mesh_solid": true,
+    "mesh_nonmanifold": false,
+    "mesh_components": 1,
+    "mesh_facets": 22772
+  },
+  "pcb_post_geometry_diff_mm3": {
+    "1": [
+      0.0,
+      0.0
+    ],
+    "3": [
+      0.0,
+      0.0
+    ]
+  },
+  "relocated_nut_travel_sample_mm": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    12
+  ],
+  "relocated_nut_travel_overlap_mm3": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "relocated_screwdriver_axis_overlap_mm3": 0.0,
+  "static_overlap_before_after_mm3": {
+    "UpperLeft": [
+      0.0,
+      0.0
+    ],
+    "UpperRight": [
+      0.0,
+      0.0
+    ],
+    "ScreenFrame": [
+      0.0,
+      0.0
+    ],
+    "ScreenRetainer": [
+      0.0,
+      0.0
+    ],
+    "ScreenEnvelope": [
+      0.0,
+      0.0
+    ],
+    "PCBPlaceholder": [
+      0.0,
+      0.0
+    ],
+    "USBPlaceholder": [
+      0.0,
+      0.0
+    ],
+    "PCBBackEnvelope": [
+      0.0,
+      0.0
+    ],
+    "AXPPlaceholder": [
+      0.0,
+      0.0
+    ],
+    "FPCEnvelope": [
+      0.0,
+      0.0
+    ],
+    "SpeakerBackCup": [
+      0.0,
+      0.0
+    ],
+    "SpeakerRetainer": [
+      0.0,
+      0.0
+    ],
+    "SpeakerPlaceholder": [
+      0.0,
+      0.0
+    ],
+    "SpeakerWirePlug": [
+      0.0,
+      0.0
+    ],
+    "PCBScrew1": [
+      0.0,
+      0.0
+    ],
+    "PCBScrew2": [
+      0.0,
+      0.0
+    ],
+    "PCBScrew3": [
+      0.0,
+      0.0
+    ],
+    "NutPCB1": [
+      0.0,
+      0.0
+    ],
+    "NutPCB2": [
+      0.0,
+      0.0
+    ],
+    "NutPCB3": [
+      0.0,
+      0.0
+    ],
+    "ShellScrew1": [
+      0.0,
+      0.0
+    ],
+    "ShellScrew2": [
+      0.0,
+      0.0
+    ],
+    "ShellScrew3": [
+      0.0,
+      0.0
+    ],
+    "ShellScrew4": [
+      0.0,
+      0.0
+    ],
+    "SpeakerMountScrew1": [
+      0.0,
+      0.0
+    ],
+    "SpeakerMountScrew2": [
+      0.0,
+      0.0
+    ],
+    "FrameScrew1": [
+      0.0,
+      0.0
+    ],
+    "FrameScrew2": [
+      0.0,
+      0.0
+    ]
+  },
+  "pcb_lift_sample_z_mm": [
+    0,
+    1,
+    2,
+    4,
+    8,
+    16,
+    32
+  ],
+  "pcb_lift_sample_overlap_mm3": {
+    "PCBPlaceholder": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "USBPlaceholder": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "PCBBackEnvelope": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "AXPPlaceholder": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "sample": {
+    "brep_valid": true,
+    "solids": 1,
+    "mesh_solid": true,
+    "mesh_nonmanifold": false,
+    "mesh_components": 1,
+    "mesh_facets": 7270,
+    "size_mm": [
+      62.39,
+      74.759,
+      23.0
+    ],
+    "critical_region_missing_mm3": {
+      "PCB_footprint": 0.0,
+      "TypeC_region": 0.0,
+      "PCB_post_1": 0.0,
+      "PCB_post_2": 0.0,
+      "PCB_post_3": 0.0
+    }
+  },
+  "illustrative_proxy_overlaps_mm3": {
+    "usb_with_full_round_pcb": 100.8,
+    "plug_tip_with_full_round_pcb": 4.212012
+  },
+  "warnings": [
+    "Type-C 上移 2.5 mm 是用户目测范围的试验中值，非实测定稿。",
+    "USB 与完整圆形 PCB 占位发生体积重叠：真实中置接口的 PCB 开槽未知，因此该重叠不代表实物碰撞是否存在。",
+    "PCB、接口、插头与排线均为简化占位，未进行实物或完整柔性线束模拟。",
+    "示例插头金属端不包含真实接合深度；不能保证插头可插到底。",
+    "PCB 螺孔和螺母槽的截面及公差未改变；需要单独解决实际堵孔。",
+    "未进行切片、打印、公差、强度、布套及实物试配。"
+  ]
+}

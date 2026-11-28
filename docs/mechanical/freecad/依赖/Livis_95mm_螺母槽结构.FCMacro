@@ -13,7 +13,7 @@ STANDALONE = not App.GuiUp
 if STANDALONE: Gui.showMainWindow()
 V=App.Vector
 macro_file=globals().get('__file__')
-D=(os.path.dirname(os.path.abspath(macro_file)) if macro_file else '/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad')
+D=(os.path.dirname(os.path.abspath(macro_file)) if macro_file else os.path.expanduser('~/workspace/01code/speaker/docs/mechanical/freecad/依赖'))
 SOURCE=os.path.join(D,'Livis_95mm_40mm喇叭结构试验.FCStd')
 OUTPUT=os.path.join(D,'Livis_95mm_螺母槽结构试验.FCStd')
 REPORT=os.path.join(D,'Livis_螺母槽结构_检查.json')
