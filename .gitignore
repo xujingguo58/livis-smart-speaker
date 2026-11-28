@@ -14,3 +14,7 @@ sdkconfig.old
 
 # This rejected hat trial is still open in FreeCAD; an on-disk copy is archived.
 /docs/mechanical/freecad/帽檐形状修正/
+
+# Codex session attachment cache and slicer scratch output
+.codex-attachments/
+/result.json
