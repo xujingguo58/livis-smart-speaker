@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from runtime_guard import credential_lock, configure_http_timeouts, HTTP_TIMEOUT
+from runtime_guard import credential_lock, configure_http_timeouts
 
 
 class ReliabilityTests(unittest.TestCase):
@@ -35,7 +35,8 @@ class ReliabilityTests(unittest.TestCase):
             session.get('https://example.test')
             session.get('https://example.test', timeout=3)
             session.get('https://example.test', timeout=None)
-        self.assertEqual(seen, [HTTP_TIMEOUT, 3, HTTP_TIMEOUT])
+        # (5, 8) is the documented default: 5s to connect, 8s per read.
+        self.assertEqual(seen, [(5, 8), 3, (5, 8)])
 
     def test_retry_and_diagnostics(self):
         with patch.dict(sys.modules, {'websockets': SimpleNamespace()}):

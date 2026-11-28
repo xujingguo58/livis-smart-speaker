@@ -303,6 +303,8 @@ class LixiangServiceTests(unittest.IsolatedAsyncioTestCase):
         self.api.release.set()
         future = self.service._commands[first['operation_id']]['future']
         await asyncio.wrap_future(future)
+        # Only the timeout above needs a short wait; the lookup below must succeed.
+        self.service.wait_seconds = 5
         self.assertEqual((await self.service.command_result(first['operation_id']))['status'], 'succeeded')
         self.assertEqual(len(self.api.commands), 1)
 
