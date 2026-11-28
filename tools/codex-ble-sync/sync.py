@@ -23,6 +23,8 @@ def main() -> int:
     parser.add_argument("--once", action="store_true",
                         help="single cycle (default behaviour; kept for clarity)")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--device", choices=("classic", "hl"), default="classic",
+                        help="target the original board (default) or the HL round-screen board")
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -40,7 +42,7 @@ def main() -> int:
     log.info("fetched: 5h %d%%, weekly %d%% left", payload["f"], payload["w"])
 
     try:
-        status = asyncio.run(transport.push(payload))
+        status = asyncio.run(transport.push(payload, target=args.device))
     except transport.TransportError as e:
         log.warning("retry later: %s", e)
         return 2
