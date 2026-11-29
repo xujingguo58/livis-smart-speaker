@@ -1,0 +1,271 @@
+# -*- coding: utf-8 -*-
+"""Give the level hat a deep top dimple and a shallower right-side dimple.
+
+The previous asymmetric brim is kept; the band is visual-only. The former
+unpaired magnet recesses are not regenerated: a mounting method remains to be
+designed. Input is copied before opening; outputs are beside this macro.
+"""
+import hashlib
+import json
+import math
+import os
+import shutil
+import tempfile
+import time
+import zipfile
+
+import FreeCAD as App
+import FreeCADGui as Gui
+import MeshPart
+import Part
+from PySide6 import QtWidgets
+
+V = App.Vector
+macro_file = globals().get('__file__')
+OUT = (os.path.dirname(os.path.abspath(macro_file)) if macro_file else
+       os.path.expanduser('~/workspace/01code/speaker/docs/mechanical/freecad/帽檐形状修正/双凹帽顶'))
+ROOT = os.path.dirname(OUT)
+SOURCE = os.path.join(ROOT, 'Livis_95mm_帽檐形状修正.FCStd')
+OUTPUT = os.path.join(OUT, 'Livis_95mm_双凹帽顶.FCStd')
+REPORT = os.path.join(OUT, '双凹帽顶_检查.json')
+EXPECTED_HAT_BREP = 'ff8386bbdb0316954110a7a7c3e0bb93780fbcb0ebbaf443d95a78c681372504'
+
+# Adjustable design values in mm. The additional height is smoothly spread
+# over the observer's right half of the brim, and fades to zero at the crown.
+RIGHT_OUTER_RISE = 4.0
+ASSEMBLY_HAT_LIFT = 0.6
+TOP_DENT_DEPTH = 4.5
+RIGHT_DENT_DEPTH = 2.7
+BODY_R = 47.5
+BASE_R = 22.5
+CENTER_Z = math.sqrt(BODY_R ** 2 - BASE_R ** 2)
+HAT_BASE_Z = CENTER_Z + BODY_R - 0.3
+HAT_WALL = 1.9
+PREVIOUS_HAT_LIFT = 1.0
+
+
+def brim_ring(fraction, z_offset=0.0):
+    rx = 22.8 + (53.5 - 22.8) * fraction
+    ry = 20.0 + (42.0 - 20.0) * fraction
+    points = []
+    for i in range(48):
+        theta = math.tau * i / 48
+        x, y = math.cos(theta), math.sin(theta)
+        curl = (9.8 + 1.8 * x) * x ** 4
+        sweep = 6.5 * y - 3.6 * y ** 2
+        u = max(x, 0.0)
+        blend = u ** 3 * (10.0 - 15.0 * u + 6.0 * u ** 2)
+        uplift = RIGHT_OUTER_RISE * blend * fraction ** 2.3
+        z = (HAT_BASE_Z + 0.7 * y + curl * fraction ** 2 +
+             sweep * fraction ** 1.55 + uplift + z_offset)
+        points.append(V(x * rx, y * ry, z))
+    curve = Part.BSplineCurve()
+    curve.interpolate(points, PeriodicFlag=True)
+    return Part.Wire(curve.toShape())
+
+
+def make_brim():
+    fractions = (0.0, 0.30, 0.57, 0.79, 1.0)
+    top = [brim_ring(f) for f in fractions]
+    bottom = [brim_ring(f, -HAT_WALL) for f in fractions]
+    faces = (Part.makeLoft(top, False).Faces + Part.makeLoft(bottom, False).Faces +
+             Part.makeLoft([top[0], bottom[0]], False, True).Faces +
+             Part.makeLoft([top[-1], bottom[-1]], False, True).Faces)
+    shell = Part.makeShell(faces)
+    shell.sewShape()
+    solid = Part.makeSolid(shell)
+    if solid.Volume < 0:
+        solid.reverse()
+    return solid
+
+
+def crown_volume(rx, ry, height, z):
+    wires = []
+    for r in (.0001, .08, .16, .24, .32, .40, .50, .60, .70, .80, .90, .96, 1.0):
+        points = []
+        height_factor = max(0.0, 1.0 - r * r) ** .60
+        for i in range(48):
+            angle = math.tau * i / 48
+            xn, yn = r * math.cos(angle), r * math.sin(angle)
+            # Keep the tiny central closing wire planar.
+            xw, yw = (0.0, 0.0) if r < .001 else (xn, yn)
+            top = math.exp(-.5 * ((xw + .10) / .23) ** 2 - .5 * ((yw - .05) / .25) ** 2)
+            side = math.exp(-.5 * ((xw - .65) / .18) ** 2 - .5 * ((yw + .28) / .22) ** 2)
+            dent = ((TOP_DENT_DEPTH * top + RIGHT_DENT_DEPTH * side) *
+                    height_factor ** .4 * height / 20.5)
+            points.append(V(xn * rx, yn * ry, z + height * height_factor - dent))
+        curve = Part.BSplineCurve()
+        curve.interpolate(points, PeriodicFlag=True)
+        wires.append(Part.Wire(curve.toShape()))
+    return Part.makeLoft(wires, True, False, False, 3)
+
+
+def slab(z0, z1):
+    return Part.makeBox(300, 300, z1 - z0, V(-150, -150, z0))
+
+
+def build_hat():
+    crown_base = HAT_BASE_Z - HAT_WALL * .7
+    crown = crown_volume(27.5, 24.0, 20.5, crown_base)
+    liner = crown_volume(27.5 - HAT_WALL, 24.0 - HAT_WALL,
+                         20.5 - HAT_WALL, crown_base - 1.0)
+    hat = (make_brim().fuse(crown).cut(liner)
+           .cut(Part.makeSphere(48.4, V(0, 0, CENTER_Z))).removeSplitter())
+
+    screen_clearance = Part.makeCylinder(33.4, 4.31, V(0, -38.5, 47), V(0, 1, 0))
+    hat = hat.cut(screen_clearance).removeSplitter()
+    hat.translate(V(0, 0, PREVIOUS_HAT_LIFT + ASSEMBLY_HAT_LIFT))
+    return hat
+
+
+def build_band_reference():
+    crown_base = HAT_BASE_Z - HAT_WALL * .7
+    outside = crown_volume(27.5 + .46, 24.0 + .4, 20.5, crown_base)
+    outside = outside.common(slab(HAT_BASE_Z + .25, HAT_BASE_Z + 4.5))
+    inside = crown_volume(27.5, 24.0, 20.5, crown_base)
+    band = (outside.cut(inside).cut(make_brim())
+            .cut(Part.makeSphere(48.4, V(0, 0, CENTER_Z))).removeSplitter())
+    band.translate(V(0, 0, PREVIOUS_HAT_LIFT + ASSEMBLY_HAT_LIFT))
+    return band
+
+
+def overlap(a, b):
+    return a.common(b).Volume if a.BoundBox.intersect(b.BoundBox) else 0.0
+
+
+def camera(view, position, target, height):
+    back = position.sub(target)
+    distance = back.Length
+    back.normalize()
+    right = V(0, 0, 1).cross(back)
+    right.normalize()
+    up = back.cross(right)
+    up.normalize()
+    rot = App.Rotation(right, up, back, 'ZXY')
+    axis = rot.Axis
+    view.setCamera('#Inventor V2.1 ascii\nOrthographicCamera {\n'
+                   'viewportMapping ADJUST_CAMERA\nposition %.8f %.8f %.8f\n'
+                   'orientation %.8f %.8f %.8f %.8f\nnearDistance 0.1\n'
+                   'farDistance 1000\naspectRatio 1.333333\nfocalDistance %.8f\n'
+                   'height %.8f\n}' %
+                   (position.x, position.y, position.z, axis.x, axis.y, axis.z,
+                    rot.Angle, distance, height))
+    Gui.updateGui()
+    QtWidgets.QApplication.processEvents()
+    time.sleep(.3)
+    Gui.updateGui()
+
+
+os.makedirs(OUT, exist_ok=True)
+with open(SOURCE, 'rb') as f:
+    source_hash = hashlib.sha256(f.read()).hexdigest()
+with zipfile.ZipFile(SOURCE) as archive:
+    hat_hash = hashlib.sha256(archive.read('HatReference.Shape.brp')).hexdigest()
+if hat_hash != EXPECTED_HAT_BREP:
+    raise RuntimeError('The source hat has changed; review dimensions before regenerating.')
+
+with tempfile.TemporaryDirectory(prefix='livis_hat_source_') as td:
+    copy_path = os.path.join(td, 'source.FCStd')
+    shutil.copy2(SOURCE, copy_path)
+    doc = App.openDocument(copy_path)
+    hat_obj = doc.getObject('HatReference')
+    band_obj = doc.getObject('HatBand')
+    if abs(hat_obj.Placement.Base.z - (PREVIOUS_HAT_LIFT + ASSEMBLY_HAT_LIFT)) > 1e-6 or hat_obj.Placement.Rotation.Angle > 1e-6:
+        raise RuntimeError('The source hat placement has changed; review before regenerating.')
+    hat = build_hat()
+    if not hat.isValid() or len(hat.Solids) != 1 or not all(s.isClosed() for s in hat.Shells):
+        raise RuntimeError('Hat must be one valid, closed solid')
+    mesh = MeshPart.meshFromShape(Shape=hat, LinearDeflection=.08,
+                                  AngularDeflection=.25, Relative=False)
+    if not mesh.isSolid() or mesh.hasNonManifolds() or mesh.countComponents() != 1:
+        raise RuntimeError('Hat mesh must be one closed manifold')
+
+    static = {}
+    for name in ('UpperLeft', 'UpperRight', 'ScreenFrame', 'ScreenEnvelope', 'LowerShell'):
+        other = doc.getObject(name).Shape
+        common = overlap(hat, other)
+        static[name] = {'overlap_mm3': round(common, 6),
+                        'distance_mm': round(hat.distToShape(other)[0], 4)}
+        if common > 1e-5:
+            raise RuntimeError('Hat intersects ' + name)
+
+    # With the other parts static, sample a vertical hat lift; this is not a
+    # guarantee about a fabric cover or the as-yet-undesigned attachment.
+    path = {}
+    for dz in (0, 2, 5, 10, 20):
+        moved = hat.copy()
+        moved.translate(V(0, 0, dz))
+        vals = {name: round(overlap(moved, doc.getObject(name).Shape), 6)
+                for name in ('UpperLeft', 'UpperRight', 'ScreenFrame')}
+        if max(vals.values()) > 1e-5:
+            raise RuntimeError('Sampled upward removal path intersects at %s mm' % dz)
+        path[str(dz)] = vals
+
+    hat_obj.Shape = hat
+    hat_obj.Label = '帽骨架｜顶部深凹、右侧浅凹｜固定待设计'
+    band_obj.Shape = build_band_reference()
+    band_obj.Label = '帽带｜实物布带示意，不打印'
+    note = doc.getObject('PrototypeNotes')
+    if note and hasattr(note, 'Notice'):
+        note.Notice += (' 帽冠顶部深凹、右侧浅凹；旧帽内磁铁槽未迁入；'
+                        '帽带为布带占位，帽子固定和包布余量待设计。')
+    doc.Label = 'Livis 95 mm｜帽顶深凹与右侧浅凹（外观试验）'
+    doc.recompute()
+    doc.saveAs(OUTPUT)
+
+    # The screenshots use temporary visibility changes; no preview-only
+    # adjustment is written back to the saved assembly.
+    previous_visibility = {obj.Name: obj.ViewObject.Visibility for obj in doc.Objects
+                           if hasattr(obj, 'ViewObject') and obj.ViewObject}
+    for name in ('Appearance', 'ArmL', 'ArmR'):
+        obj = doc.getObject(name)
+        if obj and hasattr(obj, 'ViewObject'):
+            obj.ViewObject.Visibility = True
+    draw = [obj for obj in doc.Objects if obj.TypeId == 'Part::Feature']
+    visible = {'LowerShell', 'UpperLeft', 'UpperRight', 'ScreenFrame', 'ScreenEnvelope',
+               'ScreenActive', 'HatReference', 'HatBand', 'PivotL', 'PivotR', 'LinkL',
+               'LinkR', 'HandL', 'HandR', 'Preview_EyeL', 'Preview_EyeR',
+               'Preview_EyeHighlightL', 'Preview_EyeHighlightR'}
+    for obj in draw:
+        obj.ViewObject.Visibility = obj.Name in visible
+    view = Gui.activeDocument().activeView()
+    view.setCameraType('Orthographic')
+    for name, pos in [('正面', V(0, -250, 52)), ('侧面', V(250, 0, 52)),
+                      ('斜视', V(190, -240, 155))]:
+        camera(view, pos, V(0, 0, 52), 145)
+        view.saveImage(os.path.join(OUT, 'Livis_双凹帽顶_%s.png' % name),
+                       1600, 1200, 'White')
+
+    # A closer elevated view makes the two separate depressions visible.
+    for obj in draw:
+        obj.ViewObject.Visibility = obj.Name in {'HatReference', 'HatBand'}
+    camera(view, V(70, -220, 205), V(0, 0, 99), 82)
+    view.saveImage(os.path.join(OUT, 'Livis_双凹帽顶_局部.png'), 1600, 1200, 'White')
+    for name in ('Appearance', 'ArmL', 'ArmR'):
+        obj = doc.getObject(name)
+        if obj and name in previous_visibility:
+            obj.ViewObject.Visibility = previous_visibility[name]
+    for obj in draw:
+        obj.ViewObject.Visibility = previous_visibility[obj.Name]
+    camera(view, V(190, -240, 155), V(0, 0, 52), 145)
+
+    result = {'source': SOURCE, 'source_sha256': source_hash,
+              'parameters_mm': {'right_outer_rise_vs_original': RIGHT_OUTER_RISE,
+                                'hat_lift_vs_original': ASSEMBLY_HAT_LIFT,
+                                'top_dimple_control': TOP_DENT_DEPTH,
+                                'right_dimple_control': RIGHT_DENT_DEPTH},
+              'hat': {'valid': hat.isValid(), 'closed': all(s.isClosed() for s in hat.Shells),
+                      'solids': len(hat.Solids), 'mesh_solid': mesh.isSolid(),
+                      'mesh_components': mesh.countComponents(),
+                      'mesh_nonmanifold': mesh.hasNonManifolds()},
+              'static_clearance': static, 'sampled_upward_removal_mm': path,
+              'limitations': ['帽带仅为视觉参考，实际使用布带。',
+                              '旧帽内磁铁槽未迁入；新机身没有已经验证的帽子固定结构。',
+                              '帽子、毛绒、屏框的实际包布厚度、打印公差及结合方式未实测。',
+                              '未改变 Type-C、主板支柱或之前发现堵塞的螺丝孔。']}
+    with open(REPORT, 'w', encoding='utf-8') as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+    print('OUTPUT_MODEL', OUTPUT, flush=True)
+    print('OUTPUT_REPORT', REPORT, flush=True)
+    print('HAT_STATUS', result['hat'], flush=True)
+    print('CLEARANCE', static, flush=True)

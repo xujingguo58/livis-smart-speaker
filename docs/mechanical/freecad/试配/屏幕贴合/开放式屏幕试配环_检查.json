@@ -1,0 +1,71 @@
+{
+  "source": "/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad/手动双手/Livis_95mm_手动双手_候选.FCStd",
+  "source_sha256": "d7c0228b4e3f2b7af89eb547035956803fa9cb0502dde1b5e94c736e8fe57c29",
+  "construction": {
+    "front_aperture_mm": 54,
+    "outer_diameter_mm": 75,
+    "front_lip_thickness_mm": 2.2,
+    "outer_wall_inner_diameter_mm": 66.5,
+    "screw_holes": 0,
+    "fpc_notch_width_mm": 13,
+    "front_down_on_bed": true
+  },
+  "solid": {
+    "valid": true,
+    "closed": true,
+    "count": 1,
+    "volume_mm3": 7615.896014
+  },
+  "screen_proxy_samples": [
+    {
+      "axis": "center",
+      "shift_mm": 0,
+      "original_overlap_mm3": 0,
+      "trial_overlap_mm3": 0.0
+    },
+    {
+      "axis": "X",
+      "shift_mm": -0.25,
+      "original_overlap_mm3": 0.005436,
+      "trial_overlap_mm3": 0.005436
+    },
+    {
+      "axis": "X",
+      "shift_mm": 0.25,
+      "original_overlap_mm3": 0.005436,
+      "trial_overlap_mm3": 0.005436
+    },
+    {
+      "axis": "Z",
+      "shift_mm": -0.25,
+      "original_overlap_mm3": 0.131434,
+      "trial_overlap_mm3": 0.131434
+    },
+    {
+      "axis": "Z",
+      "shift_mm": 0.25,
+      "original_overlap_mm3": 0,
+      "trial_overlap_mm3": 0.0
+    }
+  ],
+  "screen_diameter_66_4_overlap_mm3": 0.088079,
+  "fpc_proxy_overlap_mm3": 0.0,
+  "stl": {
+    "closed": true,
+    "nonmanifold": false,
+    "components": 1,
+    "facets": 1764,
+    "bbox_mm": [
+      74.994,
+      75.0,
+      5.51
+    ],
+    "z_min_mm": -0.0
+  },
+  "scope": [
+    "仅作贴合和黑边试配，不验证完整屏框和固定。",
+    "保持屏幕显示区及靠近屏幕的局部接触；试件外轮廓、壁和缺口经过简化。",
+    "屏幕、FPC 和支撑区是简化占位；比较为离散样本。",
+    "正面朝下用于关闭支撑的试切片，真实打印仍需验证。"
+  ]
+}

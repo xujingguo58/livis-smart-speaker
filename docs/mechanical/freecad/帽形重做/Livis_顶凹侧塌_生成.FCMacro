@@ -1,0 +1,453 @@
+# -*- coding: utf-8 -*-
+"""Livis 帽冠：一处帽顶塌陷 + 一处右侧壁塌陷（外观候选）。
+
+输入是同目录的“帽沿参考”与上级目录的“当前模型”，均只读；只修改
+副本中的 HatReference 和 HatBand。帽带是零厚度的独立显示曲面，导出
+打印件时只选 HatReference；真实帽带后续由使用者自行绑上。
+
+运行：在 FreeCAD GUI 的 Python 控制台，将 p 设为本文件的绝对路径，执行
+exec(compile(open(p, 'rb').read(), p, 'exec'), {'__name__':'__main__','__file__':p})
+或者以确保 __file__ 可用的方式运行宏。需要 macOS FreeCAD 的 freecadcmd；
+其他安装位置可通过环境变量 FREECAD_CMD 指定。几何先在独立命令行进程
+计算，GUI 只打开临时副本、保存新文件及预览。若任何同名输出已存在，
+宏会停止，需先把旧输出移走；不会覆盖当前模型、帽沿参考或已有用户文档。
+
+设计参数仅为造型控制值，并非已实测的最终加工尺寸。原帽沿参数来自
+Livis_双凹帽顶_原宏参考.txt；输出的右侧局部塌陷是侧壁径向位移。
+"""
+
+import FreeCAD as App
+import Part, MeshPart
+import bisect, math, os, json, time, shutil, tempfile, hashlib
+
+V = App.Vector
+SCRIPT_PATH=os.path.abspath(globals().get('__file__') or os.environ.get('LIVIS_MACRO_PATH',''))
+if not os.path.isfile(SCRIPT_PATH):
+    raise RuntimeError('请从文件运行宏，或在控制台用 exec 时传入 __file__。')
+OUT=os.path.dirname(SCRIPT_PATH)
+ROOT=os.path.dirname(OUT)
+SOURCE=os.path.join(ROOT,'Livis_95mm_当前模型.FCStd')
+REFERENCE=os.path.join(OUT,'Livis_95mm_双凹帽顶_帽沿参考.FCStd')
+WORK=os.environ.get('LIVIS_CROWN_WORK') or tempfile.mkdtemp(prefix='livis_crown_')
+R=47.5
+CENTER_Z=math.sqrt(R*R-22.5**2)
+BASE_Z=CENTER_Z+R-0.3
+CROWN_BASE=BASE_Z-1.9*.7
+WALL=1.9
+LIFT=1.6
+MAIN_DEPTH=5.8
+SIDE_DEPTH=3.2
+
+def log(*args):
+    print(time.strftime('%H:%M:%S'),*args,flush=True)
+
+def wire(points):
+    curve=Part.BSplineCurve()
+    curve.interpolate(points,PeriodicFlag=True)
+    return Part.Wire(curve.toShape())
+
+def brim_ring(fraction, z_offset=0):
+    # Identical to the approved-brim reference macro.
+    rx=22.8+(53.5-22.8)*fraction
+    ry=20.0+(42.0-20.0)*fraction
+    pts=[]
+    for i in range(48):
+        a=2*math.pi*i/48; x=math.cos(a); y=math.sin(a)
+        curl=(9.8+1.8*x)*x**4
+        sweep=6.5*y-3.6*y*y
+        u=max(x,0.0)
+        blend=u**3*(10-15*u+6*u*u)
+        uplift=4.0*blend*fraction**2.3
+        z=BASE_Z+0.7*y+curl*fraction**2+sweep*fraction**1.55+uplift+z_offset
+        pts.append(V(x*rx,y*ry,z))
+    return wire(pts)
+
+def make_brim():
+    fractions=(0,.30,.57,.79,1.0)
+    top=[brim_ring(f) for f in fractions]
+    bottom=[brim_ring(f,-WALL) for f in fractions]
+    faces=(Part.makeLoft(top,False).Faces+Part.makeLoft(bottom,False).Faces+
+           Part.makeLoft([top[0],bottom[0]],False,True).Faces+
+           Part.makeLoft([top[-1],bottom[-1]],False,True).Faces)
+    shell=Part.makeShell(faces); shell.sewShape()
+    solid=Part.makeSolid(shell)
+    if solid.Volume<0: solid.reverse()
+    return solid
+
+def smoothstep(t):
+    t=max(0.,min(1.,t))
+    return t*t*(3.-2.*t)
+
+def top_dent(x,y):
+    return MAIN_DEPTH*math.exp(-.5*((x+4.5)/5.8)**2-.5*((y+1.5)/7.3)**2)
+
+def side_dent(angle,z):
+    # A separate, shallow inward pinch of the RIGHT SIDE WALL, centred a bit
+    # toward the front (-Y). It is zero at the top, and is not a top dimple.
+    delta=math.atan2(math.sin(angle+.40),math.cos(angle+.40))
+    around=math.exp(-.5*(delta/.62)**2)
+    height=math.exp(-.5*((z-14.0)/4.5)**2)
+    return SIDE_DEPTH*around*height*smoothstep((22.5-z)/3.5)*smoothstep(z/4.)
+
+# Crown side is a sequence of slightly tapered elliptical sections.  The last
+# rings run inwards across the nearly horizontal top, rather than a dome.
+SECTIONS=[(0,27.5,24.0),(4,26.8,23.4),(10,25.5,22.3),
+          (17,23.9,20.8),(21,22.8,19.9),(23,21.9,19.1),
+          (24.4,21.0,18.2),(25.2,19.8,17.2),(25.5,18.5,16.1)]
+TOP_FRACTIONS=(.90,.78,.65,.52,.40,.29,.20,.12,.05,.0001)
+
+def crown_wire(z,rx,ry,inner=False):
+    # For the tiny centre closure use a constant height to keep the end planar.
+    shrink=WALL if inner else 0
+    rx=max(rx-shrink,.001); ry=max(ry-shrink,.001)
+    is_tiny=max(rx,ry)<.01
+    depfade=smoothstep((z-16.5)/7.5)
+    pts=[]
+    for i in range(48):
+        a=2*math.pi*i/48
+        side=side_dent(a,z)
+        x=(rx-side)*math.cos(a); y=(ry-side)*math.sin(a)
+        dep=top_dent(0,0) if is_tiny else top_dent(x,y)
+        pts.append(V(x,y,CROWN_BASE+z-(WALL if inner else 0)-depfade*dep))
+    return wire(pts)
+
+def crown_volume(inner=False):
+    sections=list(SECTIONS)
+    if inner:
+        sections.insert(0,(-3,27.5,24.0))
+    shoulder=next(i for i,(z,rx,ry) in enumerate(sections) if z==23)
+    wires=[crown_wire(z,rx,ry,inner) for z,rx,ry in sections]
+    for f in TOP_FRACTIONS:
+        # Use a radius offset for the inner shell without collapsing early.
+        if inner:
+            rx=(18.5-WALL)*f+WALL
+            ry=(16.1-WALL)*f+WALL
+        else:
+            rx=18.5*f; ry=16.1*f
+        wires.append(crown_wire(25.5,rx,ry,inner))
+    # Loft the side and the top separately. A single long loft through both
+    # vertical side rings and shrinking top rings can bulge around the base.
+    side=Part.makeLoft(wires[:shoulder+1],False,False,False,3)
+    top=Part.makeLoft(wires[shoulder:],False,False,False,3)
+    faces=side.Faces+top.Faces+[Part.Face(wires[0]),Part.Face(wires[-1])]
+    shell=Part.makeShell(faces); shell.sewShape()
+    solid=Part.makeSolid(shell)
+    if solid.Volume<0: solid.reverse()
+    return smooth_crown_join(solid)
+
+def smooth_crown_join(solid):
+    # The side and cap lofts have different circumferential knot vectors.
+    # Insert their union into both surfaces, then align the cap's first row
+    # of tangent-control poles with the side's last row. The common boundary
+    # stays fixed, while the two tangents agree all the way around the rim.
+    side_face,top_face=solid.Faces[:2]
+    side=side_face.Surface.copy(); top=top_face.Surface.copy()
+    side_knots=side.getUKnots(); top_knots=top.getUKnots()
+    def missing(value,knots):
+        pos=bisect.bisect_left(knots,value)
+        return not any(abs(value-knots[j])<1e-10 for j in (pos-1,pos) if 0<=j<len(knots))
+    add_side=[x for x in top_knots[1:-1] if missing(x,side_knots)]
+    add_top=[x for x in side_knots[1:-1] if missing(x,top_knots)]
+    if add_side: side.insertUKnots(add_side,[1]*len(add_side),1e-12)
+    if add_top: top.insertUKnots(add_top,[1]*len(add_top),1e-12)
+    ks,kt=side.getUKnots(),top.getUKnots()
+    if side.NbUPoles!=top.NbUPoles or len(ks)!=len(kt) or max(abs(a-b) for a,b in zip(ks,kt))>1e-9:
+        raise RuntimeError('帽冠曲面边界无法对齐，停止重建')
+    numer=denom=0.; error=0.
+    for i in range(1,side.NbUPoles+1):
+        ps=side.getPole(i,side.NbVPoles); pt=top.getPole(i,1)
+        ds=ps-side.getPole(i,side.NbVPoles-1); dt=top.getPole(i,2)-pt
+        error=max(error,(ps-pt).Length); numer+=ds.dot(dt); denom+=ds.dot(ds)
+    if error>1e-6 or denom<=1e-12 or numer<=0:
+        raise RuntimeError('帽冠共同边或切向异常，停止重建')
+    scale=numer/denom
+    for i in range(1,side.NbUPoles+1):
+        ps=side.getPole(i,side.NbVPoles)
+        ds=ps-side.getPole(i,side.NbVPoles-1)
+        top.setPole(i,2,top.getPole(i,1)+ds*scale)
+    new_side=side.toShape(); new_top=top.toShape()
+    if side_face.Orientation=='Reversed': new_side.reverse()
+    if top_face.Orientation=='Reversed': new_top.reverse()
+    shell=Part.makeShell([new_side,new_top,solid.Faces[2],solid.Faces[3]])
+    shell.sewShape(); result=Part.makeSolid(shell)
+    if result.Volume<0: result.reverse()
+    if not result.isValid() or len(result.Solids)!=1 or not all(s.isClosed() for s in result.Shells):
+        raise RuntimeError('帽冠连接后不再是有效闭合实体')
+    return result
+
+def band_reference(outer):
+    # A zero-thickness display face, not a printable item. Its sections are
+    # taken from the real crown, enlarged by 1.2% to prevent display fighting.
+    matrix=App.Matrix(); matrix.A11=1.012; matrix.A22=1.012
+    wires=[]
+    for z in (BASE_Z+.4,BASE_Z+1.4,BASE_Z+2.4,BASE_Z+3.4,BASE_Z+4.4):
+        rings=outer.slice(V(0,0,1),z)
+        if len(rings)!=1 or not rings[0].isClosed():
+            raise RuntimeError('Unexpected crown section for the display band')
+        wires.append(rings[0].transformGeometry(matrix))
+    return Part.makeLoft(wires,False,False,False,3)
+
+def summary(s):
+    b=s.BoundBox
+    return {'valid':s.isValid(),'solids':len(s.Solids),'faces':len(s.Faces),
+            'shells_closed':all(x.isClosed() for x in s.Shells) if s.Solids else None,
+            'volume_mm3':round(s.Volume,5) if s.Solids else None,
+            'bounds_mm':[round(v,3) for v in (b.XMin,b.YMin,b.ZMin,b.XMax,b.YMax,b.ZMax)]}
+
+
+def generate():
+    log('brim start'); brim=make_brim(); log('brim',summary(brim))
+    outer=crown_volume(); log('crown',summary(outer))
+    inner=crown_volume(True); log('liner',summary(inner))
+    skin_distance={'side_face_min_mm':round(outer.Faces[0].distToShape(inner.Faces[0])[0],4),
+                   'top_face_min_mm':round(outer.Faces[1].distToShape(inner.Faces[1])[0],4)}
+    f,g=outer.Faces[:2]
+    seam=next(e for e in f.Edges if any(e.isSame(q) for q in g.Edges))
+    seam_angles=[]
+    for t in (.05,.2,.35,.5,.65,.8,.95):
+        p=seam.valueAt(seam.FirstParameter+(seam.LastParameter-seam.FirstParameter)*t)
+        n=f.normalAt(*f.Surface.parameter(p)); m=g.normalAt(*g.Surface.parameter(p))
+        seam_angles.append(round(math.degrees(math.acos(min(1.,max(-1.,abs(n.dot(m)))))),3))
+    log('crown surface distance',skin_distance,'sampled seam normal angle',seam_angles)
+    hat=brim.fuse(outer); log('fused',summary(hat))
+    hat=hat.cut(inner); log('hollow',summary(hat))
+    hat=hat.cut(Part.makeSphere(48.4,V(0,0,CENTER_Z)))
+    hat=hat.cut(Part.makeCylinder(33.4,4.31,V(0,-38.5,47),V(0,1,0))).removeSplitter()
+    hat.translate(V(0,0,LIFT)); log('hat final',summary(hat))
+    band=band_reference(outer)
+    band.translate(V(0,0,LIFT)); log('band',summary(band))
+    if not band.isValid() or len(band.Solids)!=0 or len(band.Faces)!=1:
+        raise RuntimeError('The band must be a valid zero-thickness display surface')
+    if not hat.isValid() or len(hat.Solids)!=1 or not all(s.isClosed() for s in hat.Shells):
+        raise RuntimeError('Hat is not a single valid closed solid')
+    hat.exportBrep(os.path.join(WORK,'hat.brep'))
+    band.exportBrep(os.path.join(WORK,'band.brep'))
+    mesh=MeshPart.meshFromShape(Shape=hat,LinearDeflection=.08,AngularDeflection=.25,Relative=False)
+    mesh_data={'solid':mesh.isSolid(),'components':mesh.countComponents(),'nonmanifold':mesh.hasNonManifolds(),'facets':mesh.CountFacets}
+    log('mesh',mesh_data)
+    if not mesh_data['solid'] or mesh_data['components']!=1 or mesh_data['nonmanifold']:
+        raise RuntimeError('Hat mesh is not one closed manifold')
+
+    copy=os.path.join(WORK,'source_for_check.FCStd')
+    shutil.copy2(SOURCE,copy)
+    doc=App.openDocument(copy)
+    def intersection(a,b):
+        return a.common(b).Volume if a.BoundBox.intersect(b.BoundBox) else 0.
+    static={}
+    for name in ('UpperLeft','UpperRight','ScreenFrame','ScreenEnvelope','LowerShell'):
+        shape=doc.getObject(name).Shape
+        static[name]={'overlap_mm3':round(intersection(hat,shape),6),
+                      'distance_mm':round(hat.distToShape(shape)[0],5)}
+        log('clearance',name,static[name])
+        if static[name]['overlap_mm3']>1e-5: raise RuntimeError('Hat intersects '+name)
+    path={}
+    for dz in (0,2,5,10,20,30):
+        moving=hat.copy(); moving.translate(V(0,0,dz))
+        path[str(dz)]={n:round(intersection(moving,doc.getObject(n).Shape),6)
+                       for n in ('UpperLeft','UpperRight','ScreenFrame')}
+        log('lift',dz,path[str(dz)])
+        if max(path[str(dz)].values())>1e-5: raise RuntimeError('Sampled lift path intersects')
+    refcopy=os.path.join(WORK,'reference_check.FCStd'); shutil.copy2(REFERENCE,refcopy)
+    ref=App.openDocument(refcopy).getObject('HatReference').Shape
+    comparison={}
+    for label,x in (('left',-65),('right',32)):
+        box=Part.makeBox(33,100,60,V(x,-50,70))
+        old=ref.common(box); new=hat.common(box)
+        comparison[label]={'ref_minus_new_mm3':round(old.cut(new).Volume,6),
+                           'new_minus_ref_mm3':round(new.cut(old).Volume,6)}
+        log('brim comparison',label,comparison[label])
+        if max(comparison[label].values())>1e-5: raise RuntimeError('Reference brim comparison failed')
+    result={'hat':summary(hat),'band':summary(band),'mesh':mesh_data,'static':static,
+            'sampled_vertical_lift_mm':path,'brim_outer_comparison':comparison,
+            'crown_outer_inner_face_distance_mm':skin_distance,
+            'sampled_crown_join_angles_deg':seam_angles}
+    with open(os.path.join(WORK,'geometry_result.json'),'w',encoding='utf-8') as f:
+        json.dump(result,f,ensure_ascii=False,indent=2)
+    log('DONE')
+
+
+
+EXPECTED_SOURCE='d19d8f0d323a6d292a6878afd13fa27987a8ada21f95387e1181437adacf6592'
+EXPECTED_REFERENCE='f27ebf2b1f1131032ff5b3051df9d382b4dcf6166077c2b26db220b7ebe3ea5b'
+MODEL_NAME='Livis_95mm_顶凹侧塌_候选.FCStd'
+REPORT_NAME='Livis_顶凹侧塌_检查.json'
+IMAGE_NAMES={k:'Livis_顶凹侧塌_'+k+'.png' for k in ('正面','右侧','斜视','帽顶局部','右侧局部')}
+
+def sha256_file(path):
+    digest=hashlib.sha256()
+    with open(path,'rb') as source:
+        for data in iter(lambda:source.read(1024*1024),b''): digest.update(data)
+    return digest.hexdigest()
+
+def verify_inputs():
+    if sha256_file(SOURCE)!=EXPECTED_SOURCE:
+        raise RuntimeError('完整模型的哈希已变化；请先核对输入，不能盲目重建。')
+    if sha256_file(REFERENCE)!=EXPECTED_REFERENCE:
+        raise RuntimeError('帽沿参考的哈希已变化；请先核对输入，不能盲目重建。')
+
+def verify_destinations():
+    names=[MODEL_NAME,REPORT_NAME]+list(IMAGE_NAMES.values())
+    existing=[os.path.join(OUT,n) for n in names if os.path.lexists(os.path.join(OUT,n))]
+    if existing: raise RuntimeError('为避免覆盖，请先移走以下同名输出：\n'+'\n'.join(existing))
+
+def assemble():
+    import FreeCADGui as Gui
+    from PySide6 import QtWidgets
+    verify_inputs(); verify_destinations()
+    report_path=os.path.join(WORK,'geometry_result.json')
+    with open(report_path,'r',encoding='utf-8') as source: result=json.load(source)
+    result.update({
+      'source':{'path':SOURCE,'sha256':EXPECTED_SOURCE},
+      'brim_reference':{'path':REFERENCE,'sha256':EXPECTED_REFERENCE},
+      'coordinate_convention':'正面从 -Y 看向原点，画面右侧为 +X；Z 向上。',
+      'design_controls_mm':{'top_dent_depth_control':MAIN_DEPTH,'right_side_radial_dent_control':SIDE_DEPTH,
+          'brim_wall_control':WALL,'hat_assembly_lift':LIFT},
+      'band_note':'HatBand 是零厚度显示曲面，仅供视觉参考；不打印，之后使用真实带子。',
+      'checks_scope':{
+          'brim_outer_comparison':'仅比较 x ≤ -32 mm 和 x ≥ +32 mm 两侧区域。',
+          'face_distance':'为未与帽沿合并前的内外帽冠对应侧面和顶面的最小距离，不代表全帽最小壁厚。',
+          'seam_angles':'帽冠侧面与顶部接缝上 7 点的法向夹角采样，不是连续光顺性证明。',
+          'removal':'帽体竖直向上 0、2、5、10、20、30 mm 的离散采样；其余零件静止。'},
+      'limitations':['固定方式尚未设计，旧磁铁槽没有迁入；拆卸采样不代表固定件和布套也可装卸。',
+          '布料、毛绒厚度、打印公差、装配间隙、壁厚与材料强度需按实际材料和工艺试验。',
+          '顶凹与侧凹的形状和深度来自外观推定，不是实测或最终加工尺寸。',
+          '本次未修改 Type-C、PCB 支柱、屏框、螺孔及螺母槽，亦未测试真实配件。']})
+    previous=App.ActiveDocument.Name if App.ActiveDocument else None
+    doc=None
+    try:
+        copy=os.path.join(WORK,'gui_source.FCStd'); shutil.copy2(SOURCE,copy)
+        doc=App.openDocument(copy)
+        hat=Part.Shape(); hat.read(os.path.join(WORK,'hat.brep'))
+        band=Part.Shape(); band.read(os.path.join(WORK,'band.brep'))
+        if not hat.isValid() or len(hat.Solids)!=1: raise RuntimeError('载入的帽体无效')
+        if not band.isValid() or len(band.Solids)!=0: raise RuntimeError('帽带不是显示用曲面')
+        ho=doc.getObject('HatReference'); bo=doc.getObject('HatBand')
+        if not ho or not bo: raise RuntimeError('输入模型缺少帽体或帽带对象')
+        ho.Shape=hat; ho.Label='可拆帽骨架｜顶凹、右侧塌陷｜固定待设计'
+        bo.Shape=band; bo.Label='帽带｜零厚度外观占位，真实带子后绑、不打印'
+        for obj,value in ((ho,'独立帽体，导出打印时单独选择本对象；固定、包布和公差待实测。'),
+                          (bo,'仅为无厚度的视觉参考，不是打印件；实际使用真实带子。')):
+            if 'UsageNote' not in obj.PropertiesList:
+                obj.addProperty('App::PropertyString','UsageNote','说明')
+            obj.UsageNote=value
+        doc.Label='Livis 95 mm｜帽顶与右侧塌陷（外观候选）'
+        doc.recompute()
+        if os.path.lexists(os.path.join(OUT,MODEL_NAME)): raise RuntimeError('输出文件已存在')
+        doc.saveAs(os.path.join(OUT,MODEL_NAME))
+        print('MODEL',os.path.join(OUT,MODEL_NAME),flush=True)
+
+        # Work only in the newly opened copy; these visibility changes are
+        # solely for previews and are not written into the saved assembly.
+        for name in ('Appearance','ArmL','ArmR'):
+            o=doc.getObject(name)
+            if o and o.ViewObject: o.ViewObject.Visibility=True
+        visible={'LowerShell','UpperLeft','UpperRight','ScreenFrame','ScreenEnvelope','ScreenActive',
+                 'HatReference','HatBand','PivotL','PivotR','LinkL','LinkR','HandL','HandR',
+                 'Preview_EyeL','Preview_EyeR','Preview_EyeHighlightL','Preview_EyeHighlightR'}
+        features=[o for o in doc.Objects if o.TypeId=='Part::Feature']
+        for o in features: o.ViewObject.Visibility=o.Name in visible
+        view=Gui.activeDocument().activeView(); view.setCameraType('Orthographic')
+        def camera(position,target,height):
+            back=position.sub(target); dist=back.Length; back.normalize()
+            right=V(0,0,1).cross(back); right.normalize()
+            up=back.cross(right); up.normalize()
+            rot=App.Rotation(right,up,back,'ZXY'); axis=rot.Axis
+            view.setCamera('#Inventor V2.1 ascii\nOrthographicCamera { viewportMapping ADJUST_CAMERA '
+                'position %.8f %.8f %.8f orientation %.8f %.8f %.8f %.8f nearDistance 0.1 '
+                'farDistance 1000 aspectRatio 1.333333 focalDistance %.8f height %.8f }' %
+                (position.x,position.y,position.z,axis.x,axis.y,axis.z,rot.Angle,dist,height))
+            Gui.updateGui(); QtWidgets.QApplication.processEvents(); time.sleep(.25)
+        targets=[('正面',V(0,-250,52),V(0,0,52),145),
+                 ('右侧',V(250,0,52),V(0,0,52),145),
+                 ('斜视',V(190,-240,155),V(0,0,52),145)]
+        for name,pos,target,height in targets:
+            camera(pos,target,height); view.saveImage(os.path.join(OUT,IMAGE_NAMES[name]),1600,1200,'White')
+        for o in features: o.ViewObject.Visibility=o.Name in {'HatReference','HatBand'}
+        for name,pos,target,height in [('帽顶局部',V(70,-220,220),V(0,0,103),85),
+                                       ('右侧局部',V(260,-110,145),V(0,0,102),82)]:
+            camera(pos,target,height); view.saveImage(os.path.join(OUT,IMAGE_NAMES[name]),1600,1200,'White')
+        with open(os.path.join(OUT,REPORT_NAME),'x',encoding='utf-8') as dest:
+            json.dump(result,dest,ensure_ascii=False,indent=2)
+        print('REPORT',os.path.join(OUT,REPORT_NAME),flush=True)
+    finally:
+        if doc is not None: App.closeDocument(doc.Name)
+        if previous and App.getDocument(previous): App.setActiveDocument(previous)
+
+def postcheck():
+    # Run in the independent command-line process. Compare normalised BREP
+    # geometry, rather than compressed archive bytes, which FreeCAD rewrites.
+    verify_inputs()
+    source_doc=App.openDocument(SOURCE)
+    saved_doc=App.openDocument(os.path.join(OUT,MODEL_NAME))
+    source_names={o.Name for o in source_doc.Objects}
+    saved_names={o.Name for o in saved_doc.Objects}
+    same=[]; changed=[]; missing=[]
+    for obj in source_doc.Objects:
+        # Appearance aggregates the hat, so its compound is expected to vary.
+        if obj.Name in ('HatReference','HatBand','Appearance') or not hasattr(obj,'Shape'): continue
+        other=saved_doc.getObject(obj.Name)
+        if not other or not hasattr(other,'Shape'):
+            missing.append(obj.Name)
+        elif obj.Shape.exportBrepToString()==other.Shape.exportBrepToString():
+            same.append(obj.Name)
+        else:
+            changed.append(obj.Name)
+    saved=saved_doc.getObject('HatReference').Shape
+    generated=Part.Shape(); generated.read(os.path.join(WORK,'hat.brep'))
+    band=saved_doc.getObject('HatBand').Shape
+    difference=[round(saved.cut(generated).Volume,6),round(generated.cut(saved).Volume,6)]
+    old_hat=source_doc.getObject('HatReference').Shape
+    tool_paths={}
+    for obj in source_doc.Objects:
+        if 'Driver' not in obj.Name or not hasattr(obj,'Shape') or obj.Shape.isNull(): continue
+        new_bb=saved.BoundBox.intersect(obj.Shape.BoundBox)
+        old_bb=old_hat.BoundBox.intersect(obj.Shape.BoundBox)
+        if not (new_bb or old_bb): continue
+        tool_paths[obj.Name]={
+            'candidate':round(saved.common(obj.Shape).Volume,6) if new_bb else 0.,
+            'baseline':round(old_hat.common(obj.Shape).Volume,6) if old_bb else 0.}
+    status={'object_names_match':source_names==saved_names,'unchanged_shape_count':len(same),
+            'changed_unrelated_shapes':changed,'missing_unrelated_shapes':missing,
+            'saved_hat_valid':saved.isValid(),'saved_hat_solid_count':len(saved.Solids),
+            'saved_hat_closed':all(s.isClosed() for s in saved.Shells),
+            'saved_hat_vs_generated_difference_mm3':difference,'saved_band_solids':len(band.Solids),
+            'tool_path_overlap_mm3':tool_paths,
+            'tool_path_scope':'仅计算与新帽体或基准旧帽包围盒相交的 Driver 形状；工具轴为简化占位。'}
+    if not (status['object_names_match'] and not changed and not missing and saved.isValid()
+            and len(saved.Solids)==1 and all(s.isClosed() for s in saved.Shells)
+            and band.isValid() and len(band.Solids)==0 and max(difference)<1e-5):
+        raise RuntimeError('保存后验证未通过：'+repr(status))
+    report_path=os.path.join(OUT,REPORT_NAME)
+    with open(report_path,'r',encoding='utf-8') as f: report=json.load(f)
+    report['post_save_verification']=status
+    report['limitations'].append('帽子就位时部分简化螺丝刀轴穿过帽体；拆机操作需先取下帽子并按实物复核。')
+    with open(report_path,'w',encoding='utf-8') as f: json.dump(report,f,ensure_ascii=False,indent=2)
+    with open(os.path.join(WORK,'postcheck_success.json'),'w',encoding='utf-8') as f:
+        json.dump(status,f,ensure_ascii=False,indent=2)
+    print('POSTCHECK',status,flush=True)
+
+def main():
+    import subprocess
+    verify_inputs(); verify_destinations()
+    command=os.environ.get('FREECAD_CMD') or shutil.which('freecadcmd') or '/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd'
+    if not os.path.isfile(command): raise RuntimeError('找不到 freecadcmd，请通过 FREECAD_CMD 指定路径。')
+    def run_stage(stage,expected):
+        env=os.environ.copy(); env['LIVIS_STAGE']=stage; env['LIVIS_CROWN_WORK']=WORK
+        env['LIVIS_MACRO_PATH']=SCRIPT_PATH
+        # FreeCADCmd stdin may use ASCII; pass Unicode paths via environment.
+        line="import os\np=os.environ['LIVIS_MACRO_PATH']\nexec(compile(open(p,'rb').read(),p,'exec'),{'__name__':'__main__','__file__':p})\nexit()\n"
+        process=subprocess.run([command,'-c'],input=line,text=True,stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT,env=env,timeout=600)
+        with open(os.path.join(WORK,stage+'_run.log'),'w',encoding='utf-8') as f: f.write(process.stdout)
+        if process.returncode!=0 or not all(os.path.isfile(os.path.join(WORK,n)) for n in expected):
+            raise RuntimeError('独立 FreeCAD 阶段失败：\n'+process.stdout[-6000:])
+    run_stage('geometry',('hat.brep','band.brep','geometry_result.json'))
+    assemble()
+    run_stage('postcheck',('postcheck_success.json',))
+
+if __name__=='__main__':
+    verify_inputs()
+    if os.environ.get('LIVIS_STAGE')=='geometry': generate()
+    elif os.environ.get('LIVIS_STAGE')=='assemble': assemble()
+    elif os.environ.get('LIVIS_STAGE')=='postcheck': postcheck()
+    else: main()

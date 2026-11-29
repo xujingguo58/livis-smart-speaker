@@ -1,0 +1,162 @@
+"""生成开放式 2.1 寸屏幕试配环，不覆盖完整模型或旧试件。
+
+保留原屏框开口、屏幕正面承托面，以及实际屏幕占位附近的局部接触几何；
+其余外缘、背部和排线出口是简化试件结构，不含螺孔和压环。
+默认将正面平放到底板，以便关闭支撑打印。该件不验证整机固定。
+"""
+import hashlib
+import json
+import math
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+import FreeCAD as App
+import Part
+import Mesh
+import MeshPart
+
+if os.environ.get("LIVIS_SCREENFIT_ROOT"):
+    ROOT = Path(os.environ["LIVIS_SCREENFIT_ROOT"]).resolve()
+elif "__file__" in globals():
+    ROOT = Path(__file__).resolve().parent
+else:
+    raise RuntimeError("请将 LIVIS_SCREENFIT_ROOT 设为本脚本目录")
+
+SOURCE = ROOT.parent.parent / "手动双手" / "Livis_95mm_手动双手_候选.FCStd"
+SOURCE_SHA256 = "d7c0228b4e3f2b7af89eb547035956803fa9cb0502dde1b5e94c736e8fe57c29"
+OUT = Path(os.environ.get("LIVIS_OPEN_SCREENFIT_OUTPUT_DIR", str(ROOT))).resolve()
+MODEL = OUT / "Livis_2.1寸_开放式屏幕试配环.FCStd"
+STL = OUT / "Livis_2.1寸_开放式屏幕试配环_正面朝下.stl"
+REPORT = OUT / "开放式屏幕试配环_检查.json"
+if not SOURCE.is_file() or hashlib.sha256(SOURCE.read_bytes()).hexdigest() != SOURCE_SHA256:
+    raise RuntimeError("输入模型不存在或已变化，请先核对")
+for f in (MODEL, STL, REPORT):
+    if f.exists() or f.resolve() == SOURCE.resolve():
+        raise FileExistsError("输出已存在，不会覆盖：" + str(f))
+OUT.mkdir(parents=True, exist_ok=True)
+
+V = App.Vector
+Y = V(0, 1, 0)
+X = V(1, 0, 0)
+
+
+def cylinder(radius, height, y):
+    return Part.makeCylinder(radius, height, V(0, y, 47), Y)
+
+
+def overlap(a, b):
+    return a.common(b).Volume if a.BoundBox.intersect(b.BoundBox) else 0.0
+
+
+def print_orientation(shape):
+    sh = shape.copy()
+    sh.rotate(V(0, 0, 0), X, 90)
+    sh.translate(V(0, 47, 36.2))
+    return sh
+
+
+with tempfile.TemporaryDirectory(prefix="livis_screenfit_open_") as tmp:
+    scratch = Path(tmp)
+    copied = scratch / "source_copy.FCStd"
+    shutil.copy2(SOURCE, copied)
+    source = App.openDocument(str(copied))
+    frame = source.getObject("ScreenFrame").Shape.copy()
+    screen = source.getObject("ScreenEnvelope").Shape.copy()
+    active = source.getObject("ScreenActive").Shape.copy()
+    fpc = source.getObject("FPCEnvelope").Shape.copy()
+
+    # 与现有屏框一致：正面开口 Ø54、承托平面 y=-34。
+    lip = cylinder(37.5, 2.2, -36.2).cut(cylinder(27, 2.4, -36.3))
+    # 外围支撑壁和开放式排线缺口属于试件简化结构，不代表最终屏框。
+    wall = cylinder(37.5, 3.36, -34.05).cut(cylinder(33.25, 3.56, -34.15))
+    wall = wall.cut(Part.makeBox(13, 3.8, 13, V(3.5, -34.2, 8)))
+    # 保留屏幕包络附近原屏框的局部材料；外侧螺孔不包含在试件里。
+    local_contact = frame.common(cylinder(33.3, 3.31, -34))
+    ring = lip.fuse(wall).fuse(local_contact)
+    if not ring.isValid() or len(ring.Solids) != 1 or not ring.Solids[0].isClosed():
+        raise RuntimeError("试件不是有效的单个闭合实体")
+
+    # 固定源文件的既有 MCP 检查结果；只证明所列离散占位样本一致。
+    checks = []
+    for axis, shift, expected in (("center", 0, 0), ("X", -.25, .005436),
+                                  ("X", .25, .005436), ("Z", -.25, .131434),
+                                  ("Z", .25, 0)):
+        proxy = screen.copy()
+        proxy.translate(V(shift if axis == "X" else 0, 0, shift if axis == "Z" else 0))
+        measured = overlap(ring, proxy)
+        if abs(measured - expected) > .00002:
+            raise RuntimeError("屏幕占位接触采样与原屏框不一致：" + axis)
+        checks.append({"axis": axis, "shift_mm": shift, "original_overlap_mm3": expected,
+                       "trial_overlap_mm3": round(measured, 6)})
+    big_screen = cylinder(33.2, 3.31, -34)
+    big_overlap = overlap(ring, big_screen)
+    if abs(big_overlap - .088079) > .00002:
+        raise RuntimeError("外径 66.4 mm 占位与原屏框采样不一致")
+
+    flat = print_orientation(ring)
+    mesh = MeshPart.meshFromShape(Shape=flat.Solids[0], LinearDeflection=.08,
+                                  AngularDeflection=math.radians(8), Relative=False)
+    if not mesh.isSolid() or mesh.hasNonManifolds() or mesh.countComponents() != 1:
+        raise RuntimeError("试件网格不闭合")
+    temp_stl = scratch / "ring.stl"
+    mesh.write(str(temp_stl))
+    readback = Mesh.Mesh(str(temp_stl))
+    if not readback.isSolid() or readback.hasNonManifolds() or readback.countComponents() != 1:
+        raise RuntimeError("STL 回读未通过闭合性检查")
+    b = readback.BoundBox
+    if abs(b.ZMin) > .001:
+        raise RuntimeError("试件底面没有落在打印平面")
+
+    doc = App.newDocument("LivisOpenScreenFit")
+    part = doc.addObject("Part::Feature", "OpenScreenFitRing")
+    part.Label = "开放式试配环｜无螺丝孔｜可打印"
+    part.Shape = flat
+    glass = doc.addObject("Part::Feature", "ScreenEnvelopeReference")
+    glass.Label = "屏幕外形 Ø66×3.31｜占位，不打印"
+    glass.Shape = print_orientation(screen)
+    display = doc.addObject("Part::Feature", "ScreenActiveReference")
+    display.Label = "显示区 Ø52.92｜占位，不打印"
+    display.Shape = print_orientation(active)
+    cable = doc.addObject("Part::Feature", "FPCReference")
+    cable.Label = "排线通道｜简化参考，不打印"
+    cable.Shape = print_orientation(fpc)
+    if App.GuiUp:
+        part.ViewObject.ShapeColor = (.88, .85, .78)
+        glass.ViewObject.ShapeColor = (.08, .08, .08)
+        display.ViewObject.ShapeColor = (.80, .77, .71)
+        part.ViewObject.Visibility = True
+        glass.ViewObject.Visibility = True
+        display.ViewObject.Visibility = True
+        cable.ViewObject.Visibility = False
+    doc.recompute()
+    doc.saveAs(str(MODEL))
+    shutil.copyfile(temp_stl, STL)
+    report = {
+        "source": str(SOURCE), "source_sha256": SOURCE_SHA256,
+        "construction": {"front_aperture_mm": 54, "outer_diameter_mm": 75,
+                         "front_lip_thickness_mm": 2.2,
+                         "outer_wall_inner_diameter_mm": 66.5,
+                         "screw_holes": 0, "fpc_notch_width_mm": 13,
+                         "front_down_on_bed": True},
+        "solid": {"valid": ring.isValid(), "closed": ring.Solids[0].isClosed(),
+                  "count": len(ring.Solids), "volume_mm3": round(ring.Volume, 6)},
+        "screen_proxy_samples": checks,
+        "screen_diameter_66_4_overlap_mm3": round(big_overlap, 6),
+        "fpc_proxy_overlap_mm3": round(overlap(ring, fpc), 6),
+        "stl": {"closed": readback.isSolid(), "nonmanifold": readback.hasNonManifolds(),
+                "components": readback.countComponents(), "facets": readback.CountFacets,
+                "bbox_mm": [round(b.XLength, 3), round(b.YLength, 3), round(b.ZLength, 3)],
+                "z_min_mm": round(b.ZMin, 6)},
+        "scope": ["仅作贴合和黑边试配，不验证完整屏框和固定。",
+                  "保持屏幕显示区及靠近屏幕的局部接触；试件外轮廓、壁和缺口经过简化。",
+                  "屏幕、FPC 和支撑区是简化占位；比较为离散样本。",
+                  "正面朝下用于关闭支撑的试切片，真实打印仍需验证。"]
+    }
+    REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    App.closeDocument(source.Name)
+    App.setActiveDocument(doc.Name)
+    print("试件模型：", MODEL)
+    print("打印 STL：", STL)
+    print("检查：", REPORT)

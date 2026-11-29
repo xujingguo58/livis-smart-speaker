@@ -1,0 +1,224 @@
+"""手动双手试验：在帽形候选的副本上添加局部关节，不覆盖输入或现有输出。
+
+在 FreeCAD 中运行。若运行器不提供 __file__，先设置环境变量
+LIVIS_HANDS_ROOT 为本脚本目录。可通过 LIVIS_HANDS_OUT 指定不存在的输出路径。
+所有尺寸都是初版试配参数，不是最终加工尺寸。五金和毛球只作为占位。
+"""
+import hashlib
+import math
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+import FreeCAD as App
+import Part
+
+if os.environ.get("LIVIS_HANDS_ROOT"):
+    ROOT = Path(os.environ["LIVIS_HANDS_ROOT"]).resolve()
+elif "__file__" in globals():
+    ROOT = Path(__file__).resolve().parent
+else:
+    raise RuntimeError("请设置 LIVIS_HANDS_ROOT 为此宏所在目录后再运行")
+
+SOURCE = ROOT.parent / "帽形重做" / "Livis_95mm_顶凹侧塌_候选.FCStd"
+SOURCE_SHA256 = "9b21e69ac42075c67345d4b1f7ad413f6a4a49ba3faf82d7d56bd27091d3c6f1"
+OUT = Path(os.environ.get("LIVIS_HANDS_OUT", str(ROOT / "Livis_95mm_手动双手_候选.FCStd"))).resolve()
+if not SOURCE.is_file():
+    raise FileNotFoundError(str(SOURCE))
+if hashlib.sha256(SOURCE.read_bytes()).hexdigest() != SOURCE_SHA256:
+    raise RuntimeError("输入模型的 SHA-256 与记录不一致，请先核对，不继续覆盖或重建")
+if OUT == SOURCE.resolve() or OUT.exists():
+    raise FileExistsError("输出已存在或与输入相同；请通过 LIVIS_HANDS_OUT 指定新路径：" + str(OUT))
+OUT.parent.mkdir(parents=True, exist_ok=True)
+
+V = App.Vector
+PIVOT_R = V(39, -21, 26)
+Y_AXIS = V(0, 1, 0)
+MIRROR_BASE = V(0, 0, 0)
+MIRROR_NORMAL = V(1, 0, 0)
+SHAFT_RADIUS = 3.2
+GROOVE_RADIUS = 2.45
+O_RING_MAJOR_RADIUS = 3.0
+O_RING_CROSS_RADIUS = 0.6
+RETAINER_REST_ANGLE = 15.0
+
+
+def cylinder(radius, length, x, y, z):
+    return Part.makeCylinder(radius, length, V(x, y, z), Y_AXIS)
+
+
+def sector(y, ri, ro, a0, a1, thickness):
+    def point(radius, angle):
+        angle = math.radians(angle)
+        return V(39 - radius * math.cos(angle), y, 26 + radius * math.sin(angle))
+    mid = (a0 + a1) / 2.0
+    edges = [
+        Part.Arc(point(ro, a0), point(ro, mid), point(ro, a1)).toShape(),
+        Part.makeLine(point(ro, a1), point(ri, a1)),
+        Part.Arc(point(ri, a1), point(ri, mid), point(ri, a0)).toShape(),
+        Part.makeLine(point(ri, a0), point(ro, a0)),
+    ]
+    return Part.Face(Part.Wire(edges)).extrude(V(0, thickness, 0))
+
+
+def stop_peg(angle):
+    a = math.radians(angle)
+    return cylinder(.9, 2.5, 39 - 4.9 * math.cos(a), -19, 26 + 4.9 * math.sin(a))
+
+
+def hex_prism(y, height, across_flats):
+    radius = across_flats / math.sqrt(3)
+    points = [V(39 + radius * math.cos(math.pi * i / 3), y,
+                26 + radius * math.sin(math.pi * i / 3)) for i in range(6)]
+    points.append(points[0])
+    return Part.Face(Part.Wire(Part.makePolygon(points).Edges)).extrude(V(0, height, 0))
+
+
+def make_key():
+    key = Part.makeBox(1.2, .6, 1.2, V(36.1, -18.6, 25.4))
+    key.rotate(V(39, 0, 26), Y_AXIS, RETAINER_REST_ANGLE)
+    return key
+
+
+def make_retainer():
+    core = Part.makeBox(4.2, 1.4, 4.2, V(36.9, -18.5, 23.9))
+    tail = Part.makeBox(5.5, 1.4, 2.4, V(33.5, -18.5, 24.8))
+    screw_hole = cylinder(1.2, 1.8, 39, -18.7, 26)
+    keyway = Part.makeBox(5.3, .7, 1.6, V(35.9, -18.55, 25.2))
+    result = core.fuse(tail).cut(screw_hole).cut(keyway)
+    result.rotate(V(39, 0, 26), Y_AXIS, RETAINER_REST_ANGLE)
+    return result
+
+
+def make_arm(key):
+    shaft = cylinder(SHAFT_RADIUS, 12, 39, -30.5, 26)
+    outside = cylinder(3.3, 1.3, 39, -23.65, 26)
+    inside = cylinder(GROOVE_RADIUS, 1.5, 39, -23.75, 26)
+    shaft = shaft.cut(outside.cut(inside))
+    flange = cylinder(4.6, 4.6, 39, -35.1, 26)
+    p0, p1 = V(39, -34.1, 26), V(43, -39, 17)
+    direction = p1.sub(p0)
+    length = direction.Length
+    direction.normalize()
+    result = shaft.fuse(flange).fuse(Part.makeCylinder(2.2, length, p0, direction))
+    result = result.fuse(Part.makeSphere(7.5, p1))
+    bore = cylinder(1.2, 17, 39, -35.3, 26)
+    nut_pocket = hex_prism(-34.1, 2.6, 4.3)
+    nut_channel = Part.makeBox(5, 2.6, 5.1, V(36.5, -34.1, 26))
+    stitch_hole = Part.makeCylinder(1.1, 16, V(35, -39, 17), V(1, 0, 0))
+    return result.cut(bore.fuse(nut_pocket).fuse(nut_channel).fuse(stitch_hole)).fuse(key)
+
+
+def assert_print_solid(name, shape):
+    if shape.isNull() or not shape.isValid() or len(shape.Solids) != 1 or not shape.Solids[0].isClosed():
+        raise RuntimeError(name + " 不是有效的单个闭合实体")
+
+
+# 始终打开临时副本，绝不另存或关闭用户已有文档。
+with tempfile.TemporaryDirectory(prefix="livis_hands_build_") as scratch:
+    workfile = Path(scratch) / "Livis_hands_source_copy.FCStd"
+    shutil.copy2(SOURCE, workfile)
+    doc = App.openDocument(str(workfile))
+    body_obj = doc.getObject("LowerShell")
+    if body_obj is None:
+        raise RuntimeError("输入缺少 LowerShell")
+
+    plate = sector(-17, 3.25, 6.5, -60, 60, 1.2)
+    support = sector(-26, 4.7, 6.5, -60, -39, 10.2)
+    fixture_r = plate.fuse(support).fuse(stop_peg(-40.8)).fuse(stop_peg(40.8))
+    fixture_l = fixture_r.mirror(MIRROR_BASE, MIRROR_NORMAL)
+    lower = body_obj.Shape.fuse(fixture_r).fuse(fixture_l)
+    assert_print_solid("下壳", lower)
+    body_obj.Shape = lower
+    body_obj.Label = "01 下壳｜双手止挡座试验｜原 Type-C 与 PCB 支柱保留"
+
+    arm_r = make_arm(make_key())
+    bar_r = make_retainer()
+    ring_r = Part.makeTorus(O_RING_MAJOR_RADIUS, O_RING_CROSS_RADIUS, V(39, -23, 26), Y_AXIS)
+    screw_r = cylinder(1, 18, 39, -35.1, 26).fuse(cylinder(1.9, 2, 39, -17.1, 26))
+    nut_r = hex_prism(-34, 2.4, 4).cut(cylinder(1.05, 2.8, 39, -34.2, 26))
+    plush_r = Part.makeSphere(10, V(43, -39, 17))
+    arm_l = arm_r.mirror(MIRROR_BASE, MIRROR_NORMAL)
+    bar_l = bar_r.mirror(MIRROR_BASE, MIRROR_NORMAL)
+    for name, sh in (("右摆臂", arm_r), ("左摆臂", arm_l), ("右挡片", bar_r), ("左挡片", bar_l)):
+        assert_print_solid(name, sh)
+
+    appearance = doc.getObject("Appearance")
+    if appearance is None:
+        raise RuntimeError("输入缺少 Appearance")
+    for old in ("PivotL", "LinkL", "HandL", "PivotR", "LinkR", "HandR"):
+        obj = doc.getObject(old)
+        if obj and App.GuiUp:
+            obj.ViewObject.Visibility = False
+    hands = doc.addObject("App::DocumentObjectGroup", "ManualHands")
+    hands.Label = "手动双手｜打印件、软圈和五金参考"
+    appearance.addObject(hands)
+
+    def add_side(side, origin, shapes):
+        right = side == "Right"
+        word = "右" if right else "左"
+        group = doc.addObject("App::Part", "Manual" + side)
+        group.Label = word + "手｜独立转动 0～30°"
+        hands.addObject(group)
+        group.Placement = App.Placement(origin, App.Rotation())
+        items = [
+            ("ManualArm", "摆臂＋手球内芯｜打印件", shapes[0], (.89, .86, .8), 0),
+            ("ManualLatch", "内侧防脱挡片｜打印件", shapes[1], (.25, .57, .78), 0),
+            ("ManualORing", "弹性摩擦圈｜外购占位，不打印", shapes[2], (.12, .12, .12), 0),
+            ("ManualScrew", "M2×18 螺钉｜规格待试配，不打印", shapes[3], (.68, .70, .73), 0),
+            ("ManualNut", "M2 防松螺母｜规格待试配，不打印", shapes[4], (.68, .70, .73), 0),
+            ("ManualPlush", "毛球外形包络｜尺寸待实测，不打印", shapes[5], (.95, .94, .92), 75),
+        ]
+        for prefix, label, shape, color, transparency in items:
+            obj = doc.addObject("Part::Feature", prefix + side)
+            obj.Label = word + label
+            local = shape.copy()
+            local.translate(origin.negative())
+            obj.Shape = local
+            group.addObject(obj)
+            if App.GuiUp:
+                obj.ViewObject.ShapeColor = color
+                obj.ViewObject.LineColor = (.18, .18, .18)
+                obj.ViewObject.Transparency = transparency
+        return group
+
+    right_shapes = (arm_r, bar_r, ring_r, screw_r, nut_r, plush_r)
+    left_shapes = (arm_l, bar_l, ring_r.mirror(MIRROR_BASE, MIRROR_NORMAL),
+                   screw_r.mirror(MIRROR_BASE, MIRROR_NORMAL),
+                   nut_r.mirror(MIRROR_BASE, MIRROR_NORMAL),
+                   plush_r.mirror(MIRROR_BASE, MIRROR_NORMAL))
+    add_side("Right", PIVOT_R, right_shapes)
+    add_side("Left", V(-39, -21, 26), left_shapes)
+
+    trial_group = doc.addObject("App::DocumentObjectGroup", "ManualJointTrial")
+    trial_group.Label = "右手局部试配座｜不属于整机装配"
+    box = Part.makeBox(22, 28, 24, V(27, -36, 14))
+    coupon = lower.common(box)
+    assert_print_solid("关节试配座", coupon)
+    trial_obj = doc.addObject("Part::Feature", "ManualJointCoupon")
+    trial_obj.Label = "右转轴孔与止挡试配座｜单独打印"
+    trial_obj.Shape = coupon
+    trial_group.addObject(trial_obj)
+    if App.GuiUp:
+        # 打开父组会联动子对象；先设置父组，再明确设置每个特征的可见性。
+        for name in ("BodyPieces", "ScreenAssembly", "Appearance", "ManualHands", "ManualRight", "ManualLeft"):
+            obj = doc.getObject(name)
+            if obj:
+                obj.ViewObject.Visibility = True
+        for name in ("ArmL", "ArmR", "ManualJointTrial"):
+            obj = doc.getObject(name)
+            if obj:
+                obj.ViewObject.Visibility = False
+        visible = {"LowerShell", "UpperLeft", "UpperRight", "ScreenFrame", "ScreenActive",
+                   "Preview_EyeL", "Preview_EyeR", "Preview_EyeHighlightL", "Preview_EyeHighlightR",
+                   "HatReference", "HatBand"}
+        for side in ("Right", "Left"):
+            visible.update(prefix + side for prefix in
+                           ("ManualArm", "ManualLatch", "ManualORing", "ManualScrew", "ManualNut", "ManualPlush"))
+        for obj in doc.Objects:
+            if obj.TypeId == "Part::Feature":
+                obj.ViewObject.Visibility = obj.Name in visible
+    doc.recompute()
+    doc.saveAs(str(OUT))
+    print("手动双手模型已写入：", OUT)

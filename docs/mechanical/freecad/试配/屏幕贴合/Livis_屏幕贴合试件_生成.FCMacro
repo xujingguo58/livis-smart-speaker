@@ -1,0 +1,173 @@
+"""从手动双手候选提取屏幕贴合试件；不覆盖输入及已有输出。
+
+以 FreeCAD 运行。若运行器不提供 __file__，请设置 LIVIS_SCREENFIT_ROOT
+为本脚本所在目录。可用 LIVIS_SCREENFIT_OUTPUT_DIR 指定新的输出目录。
+STL 已摆为截面朝下；屏幕和排线仅为参考，不包含在 STL 里。
+"""
+import hashlib
+import json
+import math
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+import FreeCAD as App
+import Part
+import Mesh
+import MeshPart
+
+if os.environ.get("LIVIS_SCREENFIT_ROOT"):
+    ROOT = Path(os.environ["LIVIS_SCREENFIT_ROOT"]).resolve()
+elif "__file__" in globals():
+    ROOT = Path(__file__).resolve().parent
+else:
+    raise RuntimeError("请将 LIVIS_SCREENFIT_ROOT 设为本脚本所在目录")
+
+SOURCE = ROOT.parent.parent / "手动双手" / "Livis_95mm_手动双手_候选.FCStd"
+EXPECTED_SHA256 = "d7c0228b4e3f2b7af89eb547035956803fa9cb0502dde1b5e94c736e8fe57c29"
+OUTDIR = Path(os.environ.get("LIVIS_SCREENFIT_OUTPUT_DIR", str(ROOT))).resolve()
+MODEL = OUTDIR / "Livis_2.1寸屏幕贴合试件.FCStd"
+STL = OUTDIR / "Livis_2.1寸屏幕贴合试件_平放.stl"
+REPORT = OUTDIR / "屏幕贴合试件_检查.json"
+if not SOURCE.is_file() or hashlib.sha256(SOURCE.read_bytes()).hexdigest() != EXPECTED_SHA256:
+    raise RuntimeError("输入模型不存在或 SHA-256 已变化，请先核对")
+for path in (MODEL, STL, REPORT):
+    if path.exists() or path.resolve() == SOURCE.resolve():
+        raise FileExistsError("输出已存在，未覆盖：" + str(path))
+OUTDIR.mkdir(parents=True, exist_ok=True)
+
+V = App.Vector
+ROT_AXIS = V(1, 0, 0)
+OUTPUT_SHIFT = V(0, -47, -29.5)
+
+
+def printing_orientation(shape):
+    result = shape.copy()
+    result.rotate(V(0, 0, 0), ROT_AXIS, -90)
+    result.translate(OUTPUT_SHIFT)
+    return result
+
+
+def volume_intersection(a, b):
+    if not a.BoundBox.intersect(b.BoundBox):
+        return 0.0
+    return a.common(b).Volume
+
+
+with tempfile.TemporaryDirectory(prefix="livis_screenfit_") as scratch:
+    source_copy = Path(scratch) / "screenfit_source_copy.FCStd"
+    shutil.copy2(SOURCE, source_copy)
+    source_doc = App.openDocument(str(source_copy))
+    frame = source_doc.getObject("ScreenFrame").Shape.copy()
+    screen = source_doc.getObject("ScreenEnvelope").Shape.copy()
+    active = source_doc.getObject("ScreenActive").Shape.copy()
+    cable = source_doc.getObject("FPCEnvelope").Shape.copy()
+
+    # 局部布尔截取：保留整个屏幕接触区域及前方开口，不改变贴合面。
+    crop_tool = Part.makeCylinder(38.5, 8.5, V(0, -38, 47), V(0, 1, 0))
+    trial = frame.common(crop_tool)
+    if not trial.isValid() or len(trial.Solids) != 1 or not trial.Solids[0].isClosed():
+        raise RuntimeError("试件不是有效的单个闭合实体")
+
+    fit = {}
+    for diameter in (66.0, 66.4):
+        proxy = Part.makeCylinder(diameter / 2, 3.31, V(0, -34, 47), V(0, 1, 0))
+        whole = volume_intersection(frame, proxy)
+        partial = volume_intersection(trial, proxy)
+        if abs(whole - partial) > 1e-5:
+            raise RuntimeError("局部试件未覆盖该屏幕包络的全部干涉区域")
+        fit[str(diameter)] = {"whole_frame_mm3": round(whole, 8), "trial_mm3": round(partial, 8)}
+    insertion = {}
+    for distance in (10, 5, 2, 1, 0):
+        moving = screen.copy()
+        moving.translate(V(0, distance, 0))
+        insertion[str(distance)] = round(volume_intersection(moving, trial), 6)
+    fpc_intersection = round(volume_intersection(cable, trial), 6)
+
+    aperture_radii = []
+    for angle in range(0, 360, 45):
+        a = math.radians(angle)
+        line = Part.makeLine(V(0, -34.2, 47), V(40 * math.cos(a), -34.2, 47 + 40 * math.sin(a)))
+        section = trial.common(line)
+        if not section.Edges:
+            raise RuntimeError("正面开口采样失败：" + str(angle))
+        aperture_radii.append(round(min(math.hypot(v.Point.x, v.Point.z - 47)
+                                        for e in section.Edges for v in e.Vertexes), 6))
+
+    flat = printing_orientation(trial)
+    mesh = MeshPart.meshFromShape(Shape=flat.Solids[0], LinearDeflection=.1,
+                                  AngularDeflection=math.radians(10), Relative=False)
+    if not mesh.isSolid() or mesh.hasNonManifolds() or mesh.countComponents() != 1:
+        raise RuntimeError("初始网格不闭合")
+
+    # 二进制 STL 的浮点精度会让极小退化面成为独立薄片。
+    # 只允许剔除 ≤0.3 mm 且每片不超过两面的微小碎片；验证体积与闭合性。
+    raw_stl = Path(scratch) / "raw.stl"
+    clean_stl = Path(scratch) / "clean.stl"
+    mesh.write(str(raw_stl))
+    readback = Mesh.Mesh(str(raw_stl))
+    components = readback.getSeparateComponents()
+    main = max(components, key=lambda x: x.CountFacets)
+    tiny = [x for x in components if x is not main]
+    if any(x.CountFacets > 2 or x.BoundBox.DiagonalLength > .3 for x in tiny):
+        raise RuntimeError("STL 存在不应自动移除的额外连通分量")
+    if not main.isSolid() or main.hasNonManifolds() or main.countComponents() != 1:
+        raise RuntimeError("清理后的 STL 网格未闭合")
+    if abs(main.Volume - mesh.Volume) > max(.02, abs(mesh.Volume) * .00001):
+        raise RuntimeError("STL 清理前后体积差超过容许范围")
+    main.write(str(clean_stl))
+    verified = Mesh.Mesh(str(clean_stl))
+    if not verified.isSolid() or verified.hasNonManifolds() or verified.countComponents() != 1:
+        raise RuntimeError("STL 二次读入检查失败")
+    bounds = verified.BoundBox
+
+    doc = App.newDocument("LivisScreenFitTrial")
+    ring_obj = doc.addObject("Part::Feature", "ScreenFitRing")
+    ring_obj.Label = "屏幕贴合试件｜可打印｜已平放"
+    ring_obj.Shape = flat
+    glass_obj = doc.addObject("Part::Feature", "ScreenEnvelopeReference")
+    glass_obj.Label = "屏幕外形 Ø66×3.31｜参考，不打印"
+    glass_obj.Shape = printing_orientation(screen)
+    active_obj = doc.addObject("Part::Feature", "ScreenActiveReference")
+    active_obj.Label = "显示区 Ø52.92｜参考，不打印"
+    active_obj.Shape = printing_orientation(active)
+    cable_obj = doc.addObject("Part::Feature", "FPCReference")
+    cable_obj.Label = "排线通道简化占位｜不打印"
+    cable_obj.Shape = printing_orientation(cable)
+    if App.GuiUp:
+        ring_obj.ViewObject.ShapeColor = (.88, .85, .78)
+        glass_obj.ViewObject.ShapeColor = (.08, .08, .08)
+        active_obj.ViewObject.ShapeColor = (.80, .77, .71)
+        cable_obj.ViewObject.ShapeColor = (.30, .55, .80)
+        cable_obj.ViewObject.Transparency = 70
+        cable_obj.ViewObject.Visibility = False
+    doc.recompute()
+    doc.saveAs(str(MODEL))
+    shutil.copyfile(clean_stl, STL)
+    report = {
+        "source": str(SOURCE), "source_sha256": EXPECTED_SHA256,
+        "trial_solid": {"valid": trial.isValid(), "closed": trial.Solids[0].isClosed(),
+                        "count": len(trial.Solids), "volume_mm3": round(trial.Volume, 5)},
+        "screen_proxy_fit": fit,
+        "rear_insertion_sample_mm_and_overlap_mm3": insertion,
+        "fpc_simplified_proxy_overlap_mm3": fpc_intersection,
+        "aperture_sample_angles_deg": list(range(0, 360, 45)),
+        "aperture_sample_radii_mm": aperture_radii,
+        "mesh": {"closed": verified.isSolid(), "nonmanifold": verified.hasNonManifolds(),
+                 "components": verified.countComponents(), "facets": verified.CountFacets,
+                 "size_mm": [round(bounds.XLength, 3), round(bounds.YLength, 3), round(bounds.ZLength, 3)],
+                 "min_z_mm": round(bounds.ZMin, 6),
+                 "removed_tiny_components": len(tiny), "removed_facets": sum(x.CountFacets for x in tiny),
+                 "volume_change_mm3": round(abs(main.Volume - mesh.Volume), 6)},
+        "scope": ["试件为当前屏框局部截取，未更改完整模型。",
+                  "屏幕及排线仅为简化占位，不能证明实物适配。",
+                  "开口 8 点、插入路径为离散采样；实物黑边印刷范围未测。",
+                  "STL 仅包含试件，未经切片或打印。"]
+    }
+    REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    App.closeDocument(source_doc.Name)
+    App.setActiveDocument(doc.Name)
+    print("模型：", MODEL)
+    print("打印 STL：", STL)
+    print("检查：", REPORT)

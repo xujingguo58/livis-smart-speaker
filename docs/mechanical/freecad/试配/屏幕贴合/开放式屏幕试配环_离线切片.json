@@ -1,0 +1,18 @@
+{
+  "stl": "Livis_2.1寸_开放式屏幕试配环_正面朝下.stl",
+  "stl_sha256": "d852a70feed8337449d408177749df1952463fee9f84d216cc80f7198de52e83",
+  "software": "Bambu Studio 2.9.2.62",
+  "printer_profile": "Bambu Lab A1 0.4 nozzle",
+  "process_profile": "0.20mm Standard @BBL A1",
+  "filament_profile": "Generic PLA @BBL A1",
+  "arrange": true,
+  "auto_orient": false,
+  "support_enabled": false,
+  "slice_success": true,
+  "warning_message": "",
+  "support_feature_count": 0,
+  "bridge_feature_count": 3,
+  "floating_vertical_shell_feature_count": 9,
+  "limitations": "仅为本机预设的离线切片；未验证实物打印、材料状态、屏幕适配或整机固定。",
+  "sent_to_printer": false
+}

@@ -11,6 +11,8 @@ sdkconfig.old
 
 # Local archive of earlier FreeCAD design trials
 /docs/mechanical/freecad/归档/
+# FreeCAD automatic backups stay local; the saved models are tracked separately.
+*.FCBak
 
 # This rejected hat trial is still open in FreeCAD; an on-disk copy is archived.
 /docs/mechanical/freecad/帽檐形状修正/

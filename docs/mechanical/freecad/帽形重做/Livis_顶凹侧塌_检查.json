@@ -1,0 +1,197 @@
+{
+  "hat": {
+    "valid": true,
+    "solids": 1,
+    "faces": 14,
+    "shells_closed": true,
+    "volume_mm3": 19573.09968,
+    "bounds_mm": [
+      -53.474,
+      -42.0,
+      77.933,
+      53.5,
+      41.992,
+      114.813
+    ]
+  },
+  "band": {
+    "valid": true,
+    "solids": 0,
+    "faces": 1,
+    "shells_closed": null,
+    "volume_mm3": null,
+    "bounds_mm": [
+      -27.554,
+      -24.043,
+      91.033,
+      27.593,
+      24.035,
+      95.033
+    ]
+  },
+  "mesh": {
+    "solid": true,
+    "components": 1,
+    "nonmanifold": false,
+    "facets": 16018
+  },
+  "static": {
+    "UpperLeft": {
+      "overlap_mm3": 0.0,
+      "distance_mm": 4.42681
+    },
+    "UpperRight": {
+      "overlap_mm3": 0.0,
+      "distance_mm": 4.44991
+    },
+    "ScreenFrame": {
+      "overlap_mm3": 0.0,
+      "distance_mm": 0.65309
+    },
+    "ScreenEnvelope": {
+      "overlap_mm3": 0.0,
+      "distance_mm": 2.62327
+    },
+    "LowerShell": {
+      "overlap_mm3": 0.0,
+      "distance_mm": 41.72737
+    }
+  },
+  "sampled_vertical_lift_mm": {
+    "0": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "2": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "5": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "10": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "20": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "30": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    }
+  },
+  "brim_outer_comparison": {
+    "left": {
+      "ref_minus_new_mm3": 0.0,
+      "new_minus_ref_mm3": 0.0
+    },
+    "right": {
+      "ref_minus_new_mm3": 0.0,
+      "new_minus_ref_mm3": 0.0
+    }
+  },
+  "crown_outer_inner_face_distance_mm": {
+    "side_face_min_mm": 1.1908,
+    "top_face_min_mm": 1.6281
+  },
+  "sampled_crown_join_angles_deg": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "source": {
+    "path": "/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad/Livis_95mm_当前模型.FCStd",
+    "sha256": "d19d8f0d323a6d292a6878afd13fa27987a8ada21f95387e1181437adacf6592"
+  },
+  "brim_reference": {
+    "path": "/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad/帽形重做/Livis_95mm_双凹帽顶_帽沿参考.FCStd",
+    "sha256": "f27ebf2b1f1131032ff5b3051df9d382b4dcf6166077c2b26db220b7ebe3ea5b"
+  },
+  "coordinate_convention": "正面从 -Y 看向原点，画面右侧为 +X；Z 向上。",
+  "design_controls_mm": {
+    "top_dent_depth_control": 5.8,
+    "right_side_radial_dent_control": 3.2,
+    "brim_wall_control": 1.9,
+    "hat_assembly_lift": 1.6
+  },
+  "band_note": "HatBand 是零厚度显示曲面，仅供视觉参考；不打印，之后使用真实带子。",
+  "checks_scope": {
+    "brim_outer_comparison": "仅比较 x ≤ -32 mm 和 x ≥ +32 mm 两侧区域。",
+    "face_distance": "为未与帽沿合并前的内外帽冠对应侧面和顶面的最小距离，不代表全帽最小壁厚。",
+    "seam_angles": "帽冠侧面与顶部接缝上 7 点的法向夹角采样，不是连续光顺性证明。",
+    "removal": "帽体竖直向上 0、2、5、10、20、30 mm 的离散采样；其余零件静止。"
+  },
+  "limitations": [
+    "固定方式尚未设计，旧磁铁槽没有迁入；拆卸采样不代表固定件和布套也可装卸。",
+    "布料、毛绒厚度、打印公差、装配间隙、壁厚与材料强度需按实际材料和工艺试验。",
+    "顶凹与侧凹的形状和深度来自外观推定，不是实测或最终加工尺寸。",
+    "本次未修改 Type-C、PCB 支柱、屏框、螺孔及螺母槽，亦未测试真实配件。",
+    "帽子就位时部分简化螺丝刀轴穿过帽体；拆机操作需先取下帽子并按实物复核。"
+  ],
+  "post_save_verification": {
+    "object_names_match": true,
+    "unchanged_shape_count": 106,
+    "changed_unrelated_shapes": [],
+    "missing_unrelated_shapes": [],
+    "saved_hat_valid": true,
+    "saved_hat_solid_count": 1,
+    "saved_hat_closed": true,
+    "saved_hat_vs_generated_difference_mm3": [
+      0.0,
+      0.0
+    ],
+    "saved_band_solids": 0,
+    "tool_path_overlap_mm3": {
+      "ShellDriverPath1": {
+        "candidate": 13.430091,
+        "baseline": 13.430317
+      },
+      "ShellDriverPath2": {
+        "candidate": 13.430314,
+        "baseline": 13.430268
+      },
+      "ShellDriverPath3": {
+        "candidate": 13.430305,
+        "baseline": 13.430309
+      },
+      "ShellDriverPath4": {
+        "candidate": 13.430306,
+        "baseline": 13.430305
+      },
+      "PCBDriverPath1": {
+        "candidate": 13.430299,
+        "baseline": 13.43027
+      },
+      "PCBDriverPath2": {
+        "candidate": 29.659996,
+        "baseline": 33.340837
+      },
+      "PCBDriverPath3": {
+        "candidate": 15.705613,
+        "baseline": 24.672344
+      },
+      "SpeakerMountDriver1": {
+        "candidate": 13.430301,
+        "baseline": 13.430313
+      },
+      "SpeakerMountDriver2": {
+        "candidate": 13.43032,
+        "baseline": 13.43032
+      }
+    },
+    "tool_path_scope": "仅计算与新帽体或基准旧帽包围盒相交的 Driver 形状；工具轴为简化占位。"
+  }
+}
