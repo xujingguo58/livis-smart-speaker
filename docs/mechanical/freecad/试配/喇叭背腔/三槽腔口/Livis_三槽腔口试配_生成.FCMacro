@@ -1,0 +1,147 @@
+"""Extract a two-piece trial for a raised, notched seat for the 40 mm speaker."""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+Y = V(0, 1, 0)
+Z = 44.0
+SOURCE = Path('屏框试配') / 'Livis_95mm_低台阶压环整机.FCStd'
+SOURCE_SHA = '229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553'
+REAR_CUT = 26.5
+LIP = 1.5
+PAD_INSTALLED = .4
+FLANGE_APPROX = 2.0
+SLOT_DEPTH = 2.8
+SLOTS = (('terminal', 90, 11.0, 21.0), ('rib_left', 210, 8.5, 20.3),
+         ('rib_right', 330, 8.5, 20.3))
+STLS = ('01_喇叭三槽腔口短截件.stl', '02_配套喇叭压环_凸台1.5mm.stl')
+MODEL = 'Livis_40mm喇叭_三槽腔口与压环.FCStd'
+REPORT = '喇叭三槽腔口_试配检查.json'
+
+
+def cylinder(radius, start, end):
+    return Part.makeCylinder(radius, end-start, V(0,start,Z),Y)
+
+
+def notch(angle, width, radius, start):
+    tool = Part.makeBox(radius, 38-start, width, V(0,start,Z-width/2))
+    tool.rotate(V(0,0,Z), Y, -angle)
+    return tool.common(cylinder(radius,start-.1,38.1))
+
+
+def one_trial(doc, api, ring_api):
+    original_cup = doc.SpeakerBackCup.Shape
+    original_ring = doc.SpeakerRetainer.Shape
+    ring_base = original_ring.BoundBox.YMin
+    seat = ring_base - LIP - PAD_INSTALLED - FLANGE_APPROX
+    cup = original_cup.common(Part.makeBox(70, 40-REAR_CUT, 60, V(-35,REAR_CUT,14)))
+    # Fuse the new shoulder into the existing cylindrical wall. Keep the
+    # inner opening aligned with the original pressure band's inner radius.
+    shoulder = cylinder(20.62,seat-SLOT_DEPTH-.35,seat).cut(
+        cylinder(18.5,seat-SLOT_DEPTH-.45,seat+.1))
+    cup = cup.fuse(shoulder)
+    cutters = [notch(angle,width,radius,seat-SLOT_DEPTH)
+               for _,angle,width,radius in SLOTS]
+    cup = api['one_solid']('Short cup with raised shoulder', cup.cut(cutters).removeSplitter())
+    ring, _, _, _ = ring_api['ring_and_fixtures'](doc,api)
+    # Align the ring's existing relief with the wider terminal relief.
+    ring = ring.cut(Part.makeBox(11, 6, 9, V(-5.5,32.9,62.45)))
+    ring = api['one_solid']('Matched front retainer',ring.removeSplitter())
+    # A simple outer flange and nominal compressed pad demonstrate the
+    # axial stack. They carry no assumed terminal or basket geometry.
+    flange = cylinder(20.0,seat,seat+FLANGE_APPROX).cut(
+        cylinder(18.5,seat-.1,seat+FLANGE_APPROX+.1))
+    pad = cylinder(20.0,seat+FLANGE_APPROX,ring_base-LIP).cut(
+        cylinder(18.5,seat+FLANGE_APPROX-.1,ring_base-LIP+.1))
+    pad = pad.cut(Part.makeBox(11, 2, 8, V(-5.5,ring_base-LIP-1,62.45)))
+    return cup,ring,flange,pad,seat,ring_base
+
+
+def main(macro):
+    here=macro.parent
+    source=here.parents[2]/SOURCE
+    if hashlib.sha256(source.read_bytes()).hexdigest()!=SOURCE_SHA:
+        raise RuntimeError('Reference assembly changed.')
+    out=Path(os.environ.get('LIVIS_NOTCHED_SPEAKER_OUTPUT',str(here))).resolve()
+    names=(*STLS,MODEL,REPORT)
+    for n in names:
+        if (out/n).exists():
+            raise FileExistsError(out/n)
+    out.mkdir(parents=True,exist_ok=True)
+    api=runpy.run_path(str(here.parents[2]/'屏框试配'/'Livis_屏框试配_生成.FCMacro'))
+    ring_api=runpy.run_path(str(here.parent/'加厚压环'/'Livis_喇叭加厚压环_生成.FCMacro'))
+    prev=App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.speaker_notches_',dir=out) as temp:
+        tmp=Path(temp)
+        copied=tmp/'SpeakerMouthSource.FCStd'
+        shutil.copyfile(source,copied)
+        doc=App.openDocument(str(copied))
+        trial=None
+        try:
+            cup,ring,flange,pad,seat,ref=one_trial(doc,api,ring_api)
+            fasteners=('SpeakerRingScrew1','SpeakerRingScrew2','NutSpeakerRing1','NutSpeakerRing2',
+                       'SpeakerRingDriver1','SpeakerRingDriver2')
+            overlap=api['overlap']
+            pair={'cup/retainer':overlap(cup,ring),'cup/nominal_flange':overlap(cup,flange),
+                  'retainer/nominal_flange':overlap(ring,flange),'cup/nominal_pad':overlap(cup,pad),
+                  'retainer/nominal_pad':overlap(ring,pad)}
+            for name,body in (('cup',cup),('retainer',ring)):
+                for n in fasteners:
+                    pair[f'{name}/{n}']=overlap(body,doc.getObject(n).Shape)
+            if any(v>.001 for v in pair.values()):
+                raise RuntimeError(f'Unexpected installed interference: {pair}')
+            slot_probe={}
+            for name,a,w,r in SLOTS:
+                slot_probe[name]=overlap(cup,notch(a,w-.25,r-.06,seat-SLOT_DEPTH+.08))
+            if any(v>.001 for v in slot_probe.values()):
+                raise RuntimeError(f'Unexpected obstruction in slots: {slot_probe}')
+            mesh={name:api['export_stl'](shape,rot,tmp/name)
+                  for name,shape,rot in zip(STLS,(cup,ring),(90,-90))}
+            trial=App.newDocument('Livis40mmSpeakerMouthTrial')
+            trial.Label='Livis 40 mm｜三槽腔口与配套压环'
+            api['feature'](trial,'ShortCup','01 三槽腔口短截件',cup,(.82,.72,.62))
+            api['feature'](trial,'MatchedRing','02 配套压环｜内凸 1.5 mm',ring,(.40,.62,.74))
+            api['feature'](trial,'FlangeReference','硬外框名义 2 mm｜参考',flange,(.21,.22,.23),False)
+            api['feature'](trial,'PadReference','0.5 mm 软垫名义压后 0.4 mm｜参考',pad,(.32,.32,.32),False)
+            for n in fasteners[:4]:
+                api['feature'](trial,n,doc.getObject(n).Label,doc.getObject(n).Shape.copy(),(.42,.42,.42),False)
+            trial.recompute()
+            if App.GuiUp:
+                import FreeCADGui as Gui
+                view=Gui.getDocument(trial.Name).activeView()
+                view.viewAxonometric()
+                view.fitAll()
+            trial.saveAs(str(tmp/MODEL))
+            report={'source_sha256':SOURCE_SHA,'seat_y_mm':round(seat,3),'cup_rear_cut_y_mm':REAR_CUT,
+                    'retainer_seat_to_shoulder_mm':round(ref-seat,3),
+                    'flange_trial_thickness_mm':FLANGE_APPROX,'lip_mm':LIP,
+                    'pad_nominal_uncompressed_mm':.5,'pad_nominal_installed_mm':PAD_INSTALLED,
+                    'notches':[{'name':n,'angle_deg_from_x_towards_z':a,'width_mm':w,'radial_tool_limit_mm':r,
+                                'depth_below_shoulder_mm':SLOT_DEPTH} for n,a,w,r in SLOTS],
+                    'solids':{'cup':api['solid_check'](cup),'ring':api['solid_check'](ring)},
+                    'installed_overlap_mm3':pair,'slot_probe_overlap_mm3':slot_probe,
+                    'stl_readback':mesh,
+                    'limits':'Angle spacing, terminal and rib dimensions, flange thickness and pad compression are trial assumptions.'}
+            (tmp/REPORT).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+            for n in names:
+                os.link(tmp/n,out/n)
+            print(report)
+        finally:
+            for opened in (trial,doc):
+                if opened is not None:
+                    App.closeDocument(opened.Name)
+            if prev and prev in App.listDocuments():
+                App.setActiveDocument(prev)
+
+
+if __name__=='__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_NOTCHED_SPEAKER_MACRO']).resolve())

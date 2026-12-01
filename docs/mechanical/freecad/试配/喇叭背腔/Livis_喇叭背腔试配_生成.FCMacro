@@ -1,0 +1,141 @@
+"""Extract the 40 mm speaker cartridge and original mounting seats from Livis."""
+import hashlib
+import itertools
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+SOURCE = Path('屏框试配') / 'Livis_95mm_低台阶压环整机.FCStd'
+SOURCE_SHA = '229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553'
+MODEL = 'Livis_40mm喇叭背腔_试装.FCStd'
+REPORT = '喇叭背腔试装_检查.json'
+STLS = ('01_原喇叭背腔_开口朝上.stl','02_原前压环_平放.stl','03_下壳双安装座_试配底板.stl')
+PRINT_NAMES = ('BackCup','FrontRing','MountFixture')
+CROP_RADIUS = 4.2
+CROP_BOTTOM = 7.5
+CROP_TOP = 19.05
+
+
+def build_fixture(shell, screws, api):
+    # Keep the exact two lower-shell seats and their pockets. A flat carrier
+    # below them holds their true separation and gives a bed contact surface.
+    carrier = Part.makeBox(61.6, 12.6, 2.5, V(-30.8, 16.7, 7.3))
+    for i, screw in enumerate(screws, 1):
+        b = screw.BoundBox
+        x, y = (b.XMin+b.XMax)/2, (b.YMin+b.YMax)/2
+        crop = Part.makeCylinder(CROP_RADIUS, CROP_TOP-CROP_BOTTOM, V(x,y,CROP_BOTTOM))
+        seat = api['one_solid'](f'Original mounting seat {i}', shell.common(crop))
+        carrier = api['one_solid'](f'Mounting fixture after seat {i}', carrier.fuse(seat))
+    return api['one_solid']('Mounting fixture', carrier.removeSplitter())
+
+
+def main(path):
+    here = path.parent
+    source = here.parents[1] / SOURCE
+    if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA:
+        raise RuntimeError('The reference model changed.')
+    out = Path(os.environ.get('LIVIS_SPEAKER_TRIAL_OUTPUT', str(here))).resolve()
+    names = (*STLS, MODEL, REPORT)
+    for name in names:
+        if (out/name).exists():
+            raise FileExistsError(out/name)
+    out.mkdir(parents=True, exist_ok=True)
+    api = runpy.run_path(str(here.parents[1] / '屏框试配' / 'Livis_屏框试配_生成.FCMacro'))
+    prev = App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.speaker_trial_',dir=out) as tmp:
+        scratch=Path(tmp)
+        copied=scratch/'LivisSpeakerAssemblySource.FCStd'
+        shutil.copyfile(source,copied)
+        full=App.openDocument(str(copied))
+        trial=None
+        try:
+            def shape(n):
+                return full.getObject(n).Shape.copy()
+
+            cup=api['one_solid']('Back cup',shape('SpeakerBackCup'))
+            ring=api['one_solid']('Front retainer',shape('SpeakerRetainer'))
+            mount_screws=('SpeakerMountScrew1','SpeakerMountScrew2')
+            ring_screws=('SpeakerRingScrew1','SpeakerRingScrew2')
+            mount_nuts=('NutSpeakerMount1','NutSpeakerMount2')
+            ring_nuts=('NutSpeakerRing1','NutSpeakerRing2')
+            fixture=build_fixture(shape('LowerShell'),[shape(n) for n in mount_screws],api)
+            bodies=dict(zip(PRINT_NAMES,(cup,ring,fixture)))
+            refs=('SpeakerPlaceholder','SpeakerFrontSeal','SpeakerBackSeal','SpeakerWirePlug',
+                  *mount_screws,*ring_screws,*mount_nuts,*ring_nuts)
+            overlap=api['overlap']
+            static={f'{a}/{b}':overlap(bodies[a],bodies[b])
+                    for a,b in itertools.combinations(PRINT_NAMES,2)}
+            for name, body in bodies.items():
+                needed = (*mount_screws,*mount_nuts) if name=='MountFixture' else (
+                    'SpeakerPlaceholder','SpeakerFrontSeal','SpeakerBackSeal',
+                    *mount_screws,*ring_screws,*mount_nuts,*ring_nuts)
+                static.update({f'{name}/{n}':overlap(body,shape(n)) for n in needed})
+            if any(v>.001 for v in static.values()):
+                raise RuntimeError(f'Installed overlap: {static}')
+            # Upper-shell/grille clearance and the original lower-shell fit
+            # are checked in the full assembly, separately from the fixture.
+            full_clearance={f'{nm}/{host}':overlap(body,shape(host))
+                            for nm,body in (('BackCup',cup),('FrontRing',ring))
+                            for host in ('LowerShell','UpperLeft','UpperRight','PCBPlaceholder',
+                                         'ScreenRetainer','ScreenFrame','USBPlaceholder')}
+            if any(v>.001 for v in full_clearance.values()):
+                raise RuntimeError(f'Full model overlap: {full_clearance}')
+            # These are ideal rigid envelope samples during
+            # insertion with the indicated screws and upper shells removed.
+            insertion = {
+                'speaker_outwards_step_1mm':api['samples'](shape('SpeakerPlaceholder'),cup,range(13)),
+                'ring_outwards_step_1mm':api['samples'](ring,cup,range(13)),
+                'cup_lift_off_fixture_step_2mm':api['samples'](cup,fixture,range(0,17,2),V(0,0,1)),
+            }
+            mesh={n:api['export_stl'](s,rotation,scratch/n)
+                  for n,s,rotation in zip(STLS,(cup,ring,fixture),(90,-90,0))}
+            trial=App.newDocument('Livis40mmSpeakerTrial')
+            trial.Label='Livis 40 mm 喇叭｜背腔与下壳安装试件'
+            api['feature'](trial,'BackCup','01 原喇叭背腔',cup,(.86,.78,.65))
+            api['feature'](trial,'FrontRing','02 原喇叭前压环',ring,(.38,.61,.72))
+            api['feature'](trial,'MountFixture','03 下壳原安装座和试配底板',fixture,(.66,.71,.72))
+            group=trial.addObject('App::DocumentObjectGroup','HardwareReferences')
+            group.Label='参考件｜喇叭、软垫、线孔塞、M2 五金'
+            for n in refs:
+                obj=api['feature'](trial,n,full.getObject(n).Label,shape(n),(.25,.27,.29),
+                                   n=='SpeakerPlaceholder')
+                group.addObject(obj)
+            trial.recompute()
+            if App.GuiUp:
+                import FreeCADGui as Gui
+                gui=Gui.getDocument(trial.Name).activeView()
+                gui.viewAxonometric()
+                gui.fitAll()
+            trial.saveAs(str(scratch/MODEL))
+            report={'source_sha256':SOURCE_SHA,
+                    'nominal_speaker_envelope_mm':[40,7],
+                    'mount_fixture_original_seat_center_distance_mm':49.6,
+                    'solids':{n:api['solid_check'](s) for n,s in bodies.items()},
+                    'stl_readback':mesh,
+                    'trial_static_overlap_mm3':static,
+                    'full_model_clearance_mm3':full_clearance,
+                    'sampled_removal_overlap_mm3':insertion,
+                    'scope':['The two original lower-shell seats are carried on a flat trial base.',
+                             'The grille and fabric are only part of the full assembly check.',
+                             'Weld tabs, wiring, diaphragm travel and actual seals require the real speaker.']}
+            (scratch/REPORT).write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+            for name in names:
+                os.link(scratch/name,out/name)
+            print(report)
+        finally:
+            for doc in (trial,full):
+                if doc is not None:
+                    App.closeDocument(doc.Name)
+            if prev and prev in App.listDocuments():
+                App.setActiveDocument(prev)
+
+
+if __name__=='__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_SPEAKER_TRIAL_MACRO']).resolve())

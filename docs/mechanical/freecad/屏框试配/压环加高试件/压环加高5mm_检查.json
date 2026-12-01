@@ -1,0 +1,66 @@
+{
+  "source_sha256": "f1003c486691bbc40ee9ac1de138ad7548d3dec4d3c39b197c9053bb73ef17f8",
+  "contact_lift_mm": 5.0,
+  "old_contact_y_mm": -30.19,
+  "new_contact_y_mm": -25.19,
+  "screw_seat_y_mm": -27.6,
+  "pad_centers_xz_mm": [
+    [
+      -15,
+      28.9
+    ],
+    [
+      15,
+      28.9
+    ],
+    [
+      0,
+      70.5
+    ]
+  ],
+  "installed_intersections_mm3": {
+    "ScreenFrame": 0.0,
+    "ScreenEnvelope": 0.0,
+    "FPCEnvelope": 0.0,
+    "ClipScrew1": 0.0,
+    "ClipScrew2": 0.0,
+    "NutScreenClip1": 0.0,
+    "NutScreenClip2": 0.0,
+    "ScreenClipDriver1": 0.0,
+    "ScreenClipDriver2": 0.0,
+    "LowerShell": 0.0,
+    "UpperLeft": 0.0,
+    "UpperRight": 0.0,
+    "PCBPlaceholder": 0.0,
+    "SpeakerBackCup": 0.0
+  },
+  "stl_readback": {
+    "closed": true,
+    "nonmanifold": false,
+    "components": 1,
+    "size_mm": [
+      51.993,
+      58.895,
+      6.86
+    ],
+    "facets": 2822,
+    "min_z_mm": 0.0
+  },
+  "limits": [
+    "Real metal back plate, foam pads and FPC routing are not measured.",
+    "The screen envelope is the earlier flat reference. Contact fit is a physical trial.",
+    "Screen-frame long side walls and aperture are outside this incremental trial."
+  ],
+  "offline_slice": {
+    "printer": "A1 0.4 mm",
+    "layer_mm": 0.2,
+    "material": "Generic PLA",
+    "tree_support": true,
+    "support_generated": true,
+    "estimated_seconds": 465,
+    "estimated_grams": 1.96,
+    "stl_sha256": "9d67667751c8cd2938b7b1924eaa648751000b46c7ac3946a7dd186faf312bd5",
+    "sent_to_printer": false
+  },
+  "pending_next_screen_frame_revision": "长边中段切片缺少本体走线，待从屏框背面局部补厚并复查逐层走线。"
+}

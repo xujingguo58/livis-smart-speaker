@@ -1,0 +1,112 @@
+{
+  "source_sha256": "f1003c486691bbc40ee9ac1de138ad7548d3dec4d3c39b197c9053bb73ef17f8",
+  "solid": {
+    "valid": true,
+    "closed": true,
+    "solid_count": 1,
+    "volume_mm3": 9310.90138
+  },
+  "mesh": {
+    "closed": true,
+    "nonmanifold": false,
+    "components": 1,
+    "facets": 86892,
+    "bbox_mm": [
+      79.99246,
+      79.99986,
+      32.73792
+    ],
+    "z_min_mm": 0.0,
+    "volume_mm3": 9354.86523,
+    "discarded_stl_sliver_facets": 2,
+    "readback_volume_delta_mm3": -0.061523
+  },
+  "added_backing_mm3": 1713.81,
+  "installed_overlap_mm3": {
+    "LowerShell": 0.0,
+    "UpperLeft": 0.0,
+    "UpperRight": 0.0,
+    "ScreenEnvelope": 0.0,
+    "ScreenActive": 0.0,
+    "FPCEnvelope": 0.0,
+    "ScreenRetainer": 0.0,
+    "ClipScrew1": 0.0,
+    "ClipScrew2": 0.0,
+    "FrameScrew1": 0.0,
+    "FrameScrew2": 0.0,
+    "NutScreenClip1": 0.0,
+    "NutScreenClip2": 0.0,
+    "NutFrame1": 0.0,
+    "NutFrame2": 0.0,
+    "FrameDriverPath1": 0.0,
+    "FrameDriverPath2": 0.0,
+    "ScreenClipDriver1": 0.0,
+    "ScreenClipDriver2": 0.0
+  },
+  "nut_feed_overlap_mm3": {
+    "Clip1": 0.0,
+    "Clip2": 0.0,
+    "Frame1": 0.0,
+    "Frame2": 0.0
+  },
+  "access": {
+    "opening_mm": [
+      2.5,
+      1.45
+    ],
+    "probe_mm": [
+      2.1,
+      1.15
+    ],
+    "continuous_radial_probe": {
+      "Clip1": {
+        "prior_obstruction_mm3": 3.112952,
+        "final_obstruction_mm3": 0.0
+      },
+      "Clip2": {
+        "prior_obstruction_mm3": 3.112952,
+        "final_obstruction_mm3": 0.0
+      },
+      "Frame1": {
+        "prior_obstruction_mm3": 2.453419,
+        "final_obstruction_mm3": 0.0
+      },
+      "Frame2": {
+        "prior_obstruction_mm3": 2.453419,
+        "final_obstruction_mm3": 0.0
+      }
+    }
+  },
+  "scope": "打印件用外侧开口清支撑，内侧按原工序放螺母。保留原装配几何和 Ø53 试配开口。",
+  "raised_retainer_trial_overlap_mm3": 0.0,
+  "offline_slice": {
+    "printer": "Bambu Lab A1",
+    "nozzle_mm": 0.4,
+    "layer_mm": 0.2,
+    "wall_generator": "Classic",
+    "tree_support": true,
+    "estimated_seconds": 2068,
+    "estimated_pla_g": 10.77,
+    "stl_sha256": "8e7ee0d790a336db16407751da5202f0d60e676c49c8b4340143274b2e5a87cb",
+    "sent_to_printer": false
+  },
+  "prior_gap_toolpath_check": {
+    "print_z_mm": [
+      5.2,
+      15.0
+    ],
+    "x_offsets_mm": [
+      -10,
+      -5,
+      0,
+      5,
+      10
+    ],
+    "layers": 50,
+    "samples": 250,
+    "samples_without_model_extrusion": 0,
+    "minimum_shell_toolpath_crossings": 2,
+    "minimum_stl_width_in_sampled_print_plane_mm": 1.148,
+    "method": "STL translated in XY for fixed placement with no rotation. Wall toolpaths and STL sections sampled across the deep shoulder."
+  }
+}

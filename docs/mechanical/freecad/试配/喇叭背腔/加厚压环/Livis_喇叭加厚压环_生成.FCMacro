@@ -1,0 +1,108 @@
+"""Make the trial speaker ring for a 2 mm observed seating gap."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+Y = V(0, 1, 0)
+SOURCE = Path('屏框试配') / 'Livis_95mm_低台阶压环整机.FCStd'
+SOURCE_SHA = '229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553'
+LIP_DEPTH = 1.5
+PAD_THICKNESS = .5
+STIFFENER = .9
+STL = 'Livis_40mm喇叭_加厚压环_内凸1.5mm.stl'
+REPORT = '喇叭加厚压环_检查.json'
+
+
+def face_at(shape, y):
+    return max((f for f in shape.Faces
+                if abs(f.BoundBox.YMin-y)<1e-6 and abs(f.BoundBox.YMax-y)<1e-6),
+               key=lambda f: f.Area)
+
+
+def ring_and_fixtures(model, api):
+    old = model.SpeakerRetainer.Shape
+    old_seal = model.SpeakerFrontSeal.Shape
+    inside = old.BoundBox.YMin
+    outside = old.BoundBox.YMax
+    perimeter = face_at(old_seal, inside)
+    lip = perimeter.extrude(-Y * LIP_DEPTH)
+    cap = face_at(old,outside).extrude(Y * STIFFENER)
+    fasteners = ('SpeakerRingScrew1','SpeakerRingScrew2')
+    for n in fasteners:
+        b = model.getObject(n).Shape.BoundBox
+        center = V((b.XMin+b.XMax)/2,outside,(b.ZMin+b.ZMax)/2)
+        counterbore = Part.makeCylinder(2.2, STIFFENER+.05,center,Y)
+        cap = cap.cut(counterbore)
+    # Keep both screw-ear shoulders inside the existing grille shell.
+    shell_guides = [model.getObject(n).Shape.translated(-Y*.18) for n in ('UpperLeft','UpperRight')]
+    cap = cap.cut(shell_guides)
+    ring = api['one_solid']('Thickened front retainer', old.fuse([lip,cap]).removeSplitter())
+    # The old uniform module fills the former 0.2 mm gasket stack. Make an
+    # adjusted fit-test envelope using the measured 2 mm recession instead.
+    front_y = inside - LIP_DEPTH - PAD_THICKNESS
+    speaker = model.SpeakerPlaceholder.Shape
+    box = speaker.BoundBox
+    crop = Part.makeBox(50, front_y-box.YMin+.1, 50, V(-25,box.YMin-.1,19))
+    recessed_speaker = speaker.common(crop)
+    model_pad = perimeter.translated(-Y*LIP_DEPTH).extrude(-Y*PAD_THICKNESS)
+    return ring, recessed_speaker, model_pad, front_y
+
+
+def main(macro):
+    here = macro.parent
+    source = here.parents[2] / SOURCE
+    if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA:
+        raise RuntimeError('Unexpected complete assembly revision.')
+    api = runpy.run_path(str(here.parents[2]/'屏框试配'/'Livis_屏框试配_生成.FCMacro'))
+    out = Path(os.environ.get('LIVIS_SPEAKER_RING_OUTPUT', str(here))).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    for n in (STL,REPORT):
+        if (out/n).exists():
+            raise FileExistsError(out/n)
+    prev=App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.speaker_ring_',dir=out) as tmp:
+        work=Path(tmp)
+        copy=work/'SpeakerRingSource.FCStd'
+        shutil.copyfile(source,copy)
+        doc=App.openDocument(str(copy))
+        try:
+            ring,speaker,pad,front_y=ring_and_fixtures(doc,api)
+            names=('SpeakerBackCup','SpeakerRingScrew1','SpeakerRingScrew2',
+                   'SpeakerRingDriver1','SpeakerRingDriver2','NutSpeakerRing1','NutSpeakerRing2',
+                   'UpperLeft','UpperRight')
+            overlap=api['overlap']
+            checks={n:overlap(ring,doc.getObject(n).Shape) for n in names}
+            checks['recessed_speaker_proxy']=overlap(ring,speaker)
+            checks['nominal_pad']=overlap(ring,pad)
+            checks['nominal_pad_vs_cup']=overlap(pad,doc.SpeakerBackCup.Shape)
+            if any(v>.001 for v in checks.values()):
+                raise RuntimeError(f'Unexpected overlap: {checks}')
+            mesh=api['export_stl'](ring,-90,work/STL)
+            status={'source_sha256':SOURCE_SHA,'lip_depth_mm':LIP_DEPTH,
+                    'pad_uncompressed_mm':PAD_THICKNESS,'trial_gap_mm':LIP_DEPTH+PAD_THICKNESS,
+                    'ring_body_mm':round(doc.SpeakerRetainer.Shape.BoundBox.YLength+STIFFENER,3),
+                    'total_depth_mm':mesh['bbox_mm'][2],
+                    'recessed_speaker_front_proxy_y_mm':round(front_y,3),
+                    'pressure_band_nominal_diameters_mm':[37,40],
+                    'assembly_overlap_mm3':checks,'stl':mesh,
+                    'scope':'Approximate 2 mm face gap from the physical trial. Verify seating and axial play with the actual hard flange and pad.'}
+            (work/REPORT).write_text(json.dumps(status,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+            for n in (STL,REPORT):
+                os.link(work/n,out/n)
+            print(status)
+        finally:
+            App.closeDocument(doc.Name)
+            if prev and prev in App.listDocuments():
+                App.setActiveDocument(prev)
+
+
+if __name__=='__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_SPEAKER_RING_MACRO']).resolve())

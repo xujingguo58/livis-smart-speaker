@@ -1,0 +1,451 @@
+"""Run in FreeCAD 1.1.4. Source is the preserved complete hand-mechanism candidate.
+
+LIVIS_BEZEL_SOURCE and LIVIS_BEZEL_OUTPUT can override the two paths.
+LIVIS_BEZEL_APERTURE sets the trial throat in mm (default 53.0).
+The macro refuses to replace existing deliverables.
+"""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Mesh
+import MeshPart
+import Part
+
+V = App.Vector
+Y = V(0, 1, 0)
+X = V(1, 0, 0)
+SCREEN_Z = 47.0
+SPHERE_Z = math.sqrt(47.5**2 - 22.5**2)
+FRONT = -36.2
+SEAT = -34.0
+THROAT_END = -34.18
+CHAMFER_END = -34.22
+APERTURE = float(os.environ.get("LIVIS_BEZEL_APERTURE", 53.0))
+SOURCE_SHA = "d7c0228b4e3f2b7af89eb547035956803fa9cb0502dde1b5e94c736e8fe57c29"
+ANGLES = tuple(math.tau * i / 64 for i in range(65))
+SKIN_RADII = (33.15, 33.5, 34, 34.5, 35, 35.5, 36, 36.5, 37, 37.5, 38, 38.5, 38.8, 39.1, 39.25)
+TRIM_RADII = (33.28, *SKIN_RADII[1:-2], 39.05)
+FIXTURE_CUT_Y = -12.0
+FRAME_STL = "01_完整屏框_正面朝下.stl"
+RETAINER_STL = "02_C形压环_背面朝下.stl"
+FIXTURE_STL = "03_下壳前段_机身底面朝下.stl"
+FULL = "Livis_95mm_屏框试配整机.FCStd"
+TRIAL = "Livis_2.1寸_屏框与下壳连接试件.FCStd"
+REPORT = "屏框与固定_几何检查.json"
+PREVIEWS = ("整机正面.png", "屏框斜视.png", "连接背面.png")
+
+
+def cylinder(radius, y0, y1, x=0, z=SCREEN_Z):
+    return Part.makeCylinder(radius, y1 - y0, V(x, y0, z), Y)
+
+
+def outer_y(radius, angle):
+    """Quintic blend from the front plane towards the spherical shoulder."""
+    offset = SCREEN_Z - SPHERE_Z
+    sphere = -math.sqrt(47.5**2 - radius**2 - offset**2 - 2 * radius * offset * math.sin(angle))
+    rise = max(0.0, sphere - FRONT)
+    if rise < 1.0:
+        # Remove the old lower bulge with a tangent-continuous transition.
+        rise = rise**2 * (2 - rise)
+    t = max(0, min(1, (radius - 33.5) / 4.5))
+    blend = t**3 * (10 - 15*t + 6*t*t)
+    # Small overlap for the join to the original spherical rim.
+    ramp_in = max(0, min(1, (radius - 38.1) / .55))
+    ramp_out = max(0, min(1, (radius - 38.65) / .6))
+    return FRONT + blend * (rise - .025 * ramp_in * (1 - ramp_out))
+
+
+def section(radius, heights):
+    curve = Part.BSplineCurve()
+    points = [V(radius * math.cos(a), h, SCREEN_Z + radius * math.sin(a))
+              for a, h in zip(ANGLES, heights)]
+    curve.interpolate(points, PeriodicFlag=True, Parameters=ANGLES, Tolerance=1e-9)
+    return curve
+
+
+def radial_surface(radii, height):
+    # Uniform circumferential parameters let all radial control sections share
+    # the same knots. Cubic Hermite spans share both position and radial tangent.
+    sections = []
+    for r0, r1 in zip(radii, radii[1:]):
+        span = (r1 - r0) / 3
+        y0 = [height(r0, a) for a in ANGLES[:-1]]
+        y1 = [height(r1, a) for a in ANGLES[:-1]]
+        d0 = [(height(r0 + .0001, a) - height(r0 - .0001, a)) / .0002 for a in ANGLES[:-1]]
+        d1 = [(height(r1 + .0001, a) - height(r1 - .0001, a)) / .0002 for a in ANGLES[:-1]]
+        if not sections:
+            sections.append(section(r0, y0))
+        sections.extend((section(r0 + span, [y + span*d for y, d in zip(y0, d0)]),
+                         section(r1 - span, [y - span*d for y, d in zip(y1, d1)]),
+                         section(r1, y1)))
+    first = sections[0]
+    surface = Part.BSplineSurface()
+    surface.buildFromPolesMultsKnots(
+        [curve.getPoles() for curve in sections],
+        [4] + [3] * (len(radii) - 2) + [4],
+        first.getMultiplicities(), radii, first.getKnots(), False, True, 3, first.Degree)
+    return surface.toShape(), first.toShape(), sections[-1].toShape()
+
+
+def solid_check(shape):
+    return {"valid": shape.isValid(), "closed": all(s.isClosed() for s in shape.Shells),
+            "solid_count": len(shape.Solids), "volume_mm3": round(shape.Volume, 5)}
+
+
+def one_solid(name, shape):
+    status = solid_check(shape)
+    if not (status["valid"] and status["closed"] and status["solid_count"] == 1):
+        raise RuntimeError(f"{name}: {status}")
+    return shape
+
+
+def swept_shell(radii, first, second):
+    a = radial_surface(radii, first)
+    b = radial_surface(radii, second)
+    shell = Part.makeShell([a[0], b[0], Part.makeRuledSurface(a[1], b[1]),
+                            Part.makeRuledSurface(a[2], b[2])])
+    shell.sewShape()
+    solid = Part.makeSolid(shell)
+    if solid.isInside(V(0, -500, 1000), 1e-7, False):
+        solid.reverse()
+    return one_solid("Spline surface solid", solid)
+
+
+def nut_channel(radius, angle_deg, y, depth, across_flats, hex_rotation):
+    """Same inward-running hex-nut feed as the source screen frame."""
+    angle = math.radians(angle_deg)
+    radial = V(math.cos(angle), 0, -math.sin(angle))
+    tangent = V(-math.sin(angle), 0, -math.cos(angle))
+    center = V(0, y, SCREEN_Z) + radial * radius
+    hex_radius = across_flats / math.sqrt(3)
+    run = 12.0
+    direction = Y * depth
+    corners = [center + radial * (hex_radius * math.cos(a)) + tangent * (hex_radius * math.sin(a))
+               for a in (math.radians(hex_rotation + 60*i) for i in range(6))]
+    nut = Part.Face(Part.makePolygon(corners + corners[:1])).extrude(direction)
+    half_width = max(abs((p - center).dot(tangent)) for p in corners)
+    v1 = center - tangent * half_width
+    v2 = center + tangent * half_width
+    polygon = Part.makePolygon([v1, v2, v2 - radial * run, v1 - radial * run, v1])
+    rail = Part.Face(polygon).extrude(direction)
+    return nut.fuse(rail).fuse(move(nut, -radial * run)).removeSplitter()
+
+
+def revised_frame(original):
+    skin = swept_shell(SKIN_RADII, outer_y, lambda r, a: outer_y(r, a) + 1.55)
+    trim = swept_shell(TRIM_RADII, lambda r, a: outer_y(r, a) + .55, lambda r, a: -46)
+    subframe = one_solid("Original structural backing", original.cut(trim))
+    # Fuzzy tolerance handles the spline and analytic plane seam at the face.
+    shoulder = one_solid("Smoothed screen frame", subframe.fuse(skin, 1e-5))
+    if shoulder.Volume < subframe.Volume:
+        raise RuntimeError("Skin fusion dropped the structural backing")
+    # The added mask is relieved 0.18 mm ahead of the glass. The existing
+    # glass-bearing annulus behind the mask stays in its original plane.
+    mask = cylinder(28.0, FRONT, THROAT_END).cut(
+        cylinder(APERTURE / 2, FRONT - .1, THROAT_END + .1))
+    cut_y = FRONT - .1
+    cone = Part.makeCone(APERTURE/2 + CHAMFER_END - cut_y, APERTURE/2,
+                         CHAMFER_END - cut_y, V(0, cut_y, SCREEN_Z), Y)
+    result = shoulder.fuse(mask).cut(cone)
+    # The new skin can fill the front side of the two inward-facing clip-nut
+    # slots. Restore the original tool's dimensions, direction and position.
+    for angle in (55, 125):
+        result = result.cut(nut_channel(36.2, angle, -32.45, 1.9, 4.3, 30))
+    return one_solid("Screen frame with recessed mask", result)
+
+
+def move(shape, delta):
+    result = shape.copy()
+    result.translate(delta)
+    return result
+
+
+def overlap(a, b):
+    if not a.BoundBox.intersect(b.BoundBox):
+        return 0.0
+    shared = a.common(b)
+    if not shared.isNull() and not shared.isValid():
+        raise RuntimeError("Invalid shape intersection")
+    return round(shared.Volume, 6)
+
+
+def samples(moving, fixed, offsets, direction=Y):
+    return {f"{mm:g}": overlap(move(moving, direction * mm), fixed) for mm in offsets}
+
+
+def horizontal(shape, angle):
+    oriented = shape.copy()
+    if angle:
+        oriented.rotate(V(), X, angle)
+    return oriented
+
+
+def mesh_info(mesh):
+    box = mesh.BoundBox
+    return {"closed": mesh.isSolid(), "nonmanifold": mesh.hasNonManifolds(),
+            "components": mesh.countComponents(), "facets": mesh.CountFacets,
+            "bbox_mm": [round(v, 5) for v in (box.XLength, box.YLength, box.ZLength)],
+            "z_min_mm": round(box.ZMin, 6), "volume_mm3": round(mesh.Volume, 5)}
+
+
+def export_stl(shape, angle, path):
+    mesh = MeshPart.meshFromShape(Shape=horizontal(shape, angle), LinearDeflection=.035,
+                                  AngularDeflection=.17, Relative=False)
+    mesh.translate(0, 0, -mesh.BoundBox.ZMin)
+    mesh.write(str(path))
+    readback = Mesh.Mesh(str(path))
+    removed_facets = 0
+    before_volume = readback.Volume
+    if readback.countComponents() > 1:
+        components = sorted(readback.getSeparateComponents(), key=lambda c: c.CountFacets, reverse=True)
+        main, flakes = components[0], components[1:]
+        removed_facets = sum(c.CountFacets for c in flakes)
+        if (removed_facets <= 12 and main.isSolid() and not main.hasNonManifolds()
+                and all(c.BoundBox.DiagonalLength < .3 and abs(c.Volume) < .001 for c in flakes)
+                and abs(readback.Volume - main.Volume) < .5):
+            main.write(str(path))
+            readback = Mesh.Mesh(str(path))
+        else:
+            raise RuntimeError(f"Unexpected disconnected mesh: {path.name}")
+    report = mesh_info(readback)
+    report["discarded_stl_sliver_facets"] = removed_facets
+    report["readback_volume_delta_mm3"] = round(readback.Volume - before_volume, 6)
+    if (not report["closed"] or report["nonmanifold"] or report["components"] != 1
+            or abs(report["z_min_mm"]) > .001):
+        raise RuntimeError(f"{path.name}: {report}")
+    return report
+
+
+def feature(doc, name, label, shape, color, visible=True):
+    obj = doc.addObject("Part::Feature", name)
+    obj.Label, obj.Shape = label, shape
+    if App.GuiUp:
+        obj.ViewObject.ShapeColor = color
+        obj.ViewObject.DisplayMode = "Flat Lines"
+        obj.ViewObject.Deviation = .05
+        obj.ViewObject.AngularDeflection = 8
+        obj.Visibility = visible
+    return obj
+
+
+def save_view(doc, path, tilt):
+    import FreeCADGui as Gui
+    App.setActiveDocument(doc.Name)
+    Gui.updateGui()
+    view = Gui.getDocument(doc.Name).activeView()
+    view.setCameraType("Orthographic")
+    view.setCameraOrientation(tilt.Q)
+    view.fitAll()
+    Gui.updateGui()
+    view.saveImage(str(path), 1280, 1040, "White")
+
+
+def axial_projection(shape):
+    vertices, triangles = shape.tessellate(.035)
+    projected = []
+    for indices in triangles:
+        a, b, c = (vertices[i] for i in indices)
+        u, v = b - a, c - a
+        det = u.x * v.z - u.z * v.x
+        if abs(det) > 1e-9:
+            projected.append((min(a.x, b.x, c.x), max(a.x, b.x, c.x),
+                              min(a.z, b.z, c.z), max(a.z, b.z, c.z), a, u, v, det))
+    return projected
+
+
+def axial_hits(projected, x, z):
+    ys = []
+    for xmin, xmax, zmin, zmax, a, u, v, det in projected:
+        if xmin - 1e-8 <= x <= xmax + 1e-8 and zmin - 1e-8 <= z <= zmax + 1e-8:
+            dx, dz = x - a.x, z - a.z
+            s = (dx * v.z - dz * v.x) / det
+            t = (u.x * dz - u.z * dx) / det
+            if s >= -1e-8 and t >= -1e-8 and s + t <= 1 + 1e-8:
+                ys.append(a.y + s * u.y + t * v.y)
+    unique = []
+    for y in sorted(ys):
+        if not unique or y - unique[-1] > .0001:
+            unique.append(y)
+    return unique
+
+
+def geometry_checks(doc, original, frame, fixture, mesh):
+    shape = lambda name: doc.getObject(name).Shape
+    screen, retainer, fpc = (shape(name) for name in ("ScreenEnvelope", "ScreenRetainer", "FPCEnvelope"))
+    fasteners = ("FrameScrew1", "FrameScrew2", "NutFrame1", "NutFrame2", "FrameDriverPath1",
+                 "FrameDriverPath2", "ClipScrew1", "ClipScrew2", "NutScreenClip1", "NutScreenClip2",
+                 "ScreenClipDriver1", "ScreenClipDriver2")
+    obstacles = ("LowerShell", "UpperLeft", "UpperRight", "HatReference", "FPCEnvelope",
+                 "ScreenEnvelope", "ScreenActive", "ScreenRetainer", "SoftPad1", "SoftPad2", "SoftPad3",
+                 *fasteners)
+    static = {name: {"original": overlap(original, shape(name)), "revised": overlap(frame, shape(name))}
+              for name in obstacles}
+    screen_samples = {
+        "diameter_66_4": overlap(frame, cylinder(33.2, SEAT, SEAT + 3.31)),
+        "x_offset": samples(screen, frame, (-.25, 0, .25), X),
+        "z_offset": samples(screen, frame, (-.25, 0, .25), V(0, 0, 1)),
+        "rear_insertion": samples(screen, frame, range(11)),
+        "retainer_removal": samples(retainer, frame, range(11)),
+        "cartridge_forward_lower_shell": samples(frame, shape("LowerShell"), range(0, -26, -2)),
+    }
+    # Quantify projected black border and clipping for the nominal circle. These
+    # are straight-on clearances only. Screen reference size is not measured.
+    optics = {str(shift): round(APERTURE / 2 - 52.92 / 2 - shift, 4)
+              for shift in (0, .05, .10, .25)}
+    # Intersect axial lines with a fine tessellation of each model. This
+    # samples the actual front wall without hundreds of solid booleans.
+    original_projection = axial_projection(original)
+    revised_projection = axial_projection(frame)
+    axial = []
+    for i in range(24):
+        angle = i * math.tau / 24
+        for radius in (33.6, 34.5, 35.5, 36.5, 37.5, 38.5, 39.5):
+            x, z = radius * math.cos(angle), SCREEN_Z + radius * math.sin(angle)
+            hits = axial_hits(revised_projection, x, z)
+            old_hits = axial_hits(original_projection, x, z)
+            axial.append({"angle_deg": i * 15, "radius_mm": radius,
+                          "first_material_y_mm": round(hits[0], 5) if hits else None,
+                          "front_wall_axial_mm": round(hits[1] - hits[0], 5) if len(hits) >= 2 else 0,
+                          "original_first_material_y_mm": round(old_hits[0], 5) if old_hits else None})
+    nut_sweeps = {}
+    for pair, radius, angles, y, hex_rotation in (
+            ("frame", 36.8, (35, 145), -28.05, 0),
+            ("clip", 36.2, (55, 125), -32.15, 30)):
+        for angle in angles:
+            swept = nut_channel(radius, angle, y, 1.6, 4.0, hex_rotation)
+            nut_sweeps[f"{pair}_{angle}"] = {"original": overlap(original, swept),
+                                            "revised": overlap(frame, swept)}
+    if any(v["revised"] > .001 for v in static.values()):
+        raise RuntimeError(f"Unexpected installed interference: {static}")
+    if any(v["revised"] - v["original"] > .001 for v in nut_sweeps.values()):
+        raise RuntimeError(f"New obstruction along nut insertion: {nut_sweeps}")
+    hole_check = {n: {"fixture": overlap(fixture, shape(n)), "lower_shell": overlap(shape("LowerShell"), shape(n))}
+                  for n in ("FrameScrew1", "FrameScrew2", "FrameDriverPath1", "FrameDriverPath2")}
+    return {
+        "source_sha256": SOURCE_SHA, "freecad": App.Version()[:3],
+        "candidate_mm": {"old_aperture": 54, "throat": APERTURE,
+                         "front_chamfer_diameter": round(APERTURE + 2*(CHAMFER_END - FRONT), 3),
+                         "mask_relief_from_glass": round(SEAT - THROAT_END, 3),
+                         "screen_proxy": [66, 3.31], "nominal_active_diameter": 52.92,
+                         "fixture_cut_y": FIXTURE_CUT_Y},
+        "solids": {"frame": solid_check(frame), "retainer": solid_check(retainer),
+                   "lower_shell_fixture": solid_check(fixture)},
+        "stl_readback": mesh, "frame_static_overlap_mm3": static,
+        "fixture_fastener_overlap_mm3": hole_check, "motion_and_fit_samples_mm3": screen_samples,
+        "nominal_projected_clearance_by_center_offset_mm": optics,
+        "continuous_nut_feed_overlap_mm3": nut_sweeps,
+        "axial_skin_mesh_deflection_mm": .035, "axial_skin_samples_mm": axial,
+        "limits": ["All dimensions are model references, not hardware measurements.",
+                   "Motion, fit and skin are discretely sampled. No real FPC bend, connector, "
+                   "screw thread, screwdriver handle, pad compression or print fit is represented.",
+                   "The assembly fixture retains the lower shell front section and checks the two frame "
+                   "seats. Upper-shell contact is checked in the complete assembly."]}
+
+
+def main(macro_path):
+    default_output = macro_path.parent
+    source = Path(os.environ.get("LIVIS_BEZEL_SOURCE",
+                                 str(default_output.parent / "手动双手" / "Livis_95mm_手动双手_候选.FCStd"))).resolve()
+    output = Path(os.environ.get("LIVIS_BEZEL_OUTPUT", str(default_output))).resolve()
+    if not 52.7 <= APERTURE <= 53.8:
+        raise ValueError("Set LIVIS_BEZEL_APERTURE to a trial diameter between 52.7 and 53.8 mm.")
+    if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA:
+        raise RuntimeError(f"Unexpected source model: {source}")
+    names = (FULL, TRIAL, FRAME_STL, RETAINER_STL, FIXTURE_STL, REPORT)
+    if App.GuiUp:
+        names += PREVIEWS
+    for name in names:
+        if (output / name).exists():
+            raise FileExistsError(output / name)
+    output.mkdir(parents=True, exist_ok=True)
+    previous = App.ActiveDocument.Name if App.ActiveDocument else None
+
+    with tempfile.TemporaryDirectory(prefix=".build_", dir=output) as temp:
+        scratch = Path(temp)
+        source_copy = scratch / "LivisScreenSource.FCStd"
+        shutil.copyfile(source, source_copy)
+        full = App.openDocument(str(source_copy))
+        trial = None
+        render = None
+        try:
+            original = full.ScreenFrame.Shape.copy()
+            frame = revised_frame(original)
+            retainer = full.ScreenRetainer.Shape.copy()
+            crop = Part.makeBox(110, FIXTURE_CUT_Y + 48, 100, V(-55, -48, 0))
+            fixture = one_solid("Lower shell front section", full.LowerShell.Shape.common(crop).removeSplitter())
+            meshes = {name: export_stl(body, orient, scratch / name) for name, body, orient in (
+                (FRAME_STL, frame, 90), (RETAINER_STL, retainer, -90), (FIXTURE_STL, fixture, 0))}
+            print("STLs exported and checked", flush=True)
+            checks = geometry_checks(full, original, frame, fixture, meshes)
+            (scratch / REPORT).write_text(json.dumps(checks, indent=2, ensure_ascii=False) + "\n",
+                                          encoding="utf-8")
+            full.ScreenFrame.Shape = frame
+            full.ScreenFrame.Label = f"04 屏框｜平滑过渡，遮黑口 Ø{APERTURE:g}（待试配）"
+            full.Label = "Livis 95 mm｜圆屏遮黑与固定试配候选"
+            full.recompute()
+            trial = App.newDocument("LivisBezelAssemblyTrial")
+            trial.Label = "Livis 2.1 寸｜完整屏框、C 形压环与下壳前段"
+            feature(trial, "TrialFrame", "01 完整屏框｜保留四处原固定", frame, (.91, .80, .66))
+            feature(trial, "TrialRetainer", "02 原 C 形压环", retainer, (.37, .55, .69))
+            feature(trial, "TrialFixture", "03 下壳前段｜保留两个机身固定点", fixture, (.85, .88, .87))
+            refs = trial.addObject("App::DocumentObjectGroup", "References")
+            refs.Label = "装配参考｜屏幕、排线、螺钉和螺母"
+            for name in ("ScreenEnvelope", "ScreenActive", "FPCEnvelope", "SoftPad1", "SoftPad2",
+                         "SoftPad3", "FrameScrew1", "FrameScrew2", "ClipScrew1", "ClipScrew2",
+                         "NutFrame1", "NutFrame2", "NutScreenClip1", "NutScreenClip2"):
+                src = full.getObject(name)
+                color = (.19, .20, .21) if name.startswith("Screen") else (.45, .46, .48)
+                ref = feature(trial, name, src.Label, src.Shape.copy(), color, name != "FPCEnvelope")
+                refs.addObject(ref)
+            trial.recompute()
+            if App.GuiUp:
+                full.ScreenFrame.ViewObject.DisplayMode = "Shaded"
+                full.ScreenFrame.ViewObject.Deviation = .03
+                full.ScreenFrame.ViewObject.AngularDeflection = 7
+                front = App.Rotation(X, 90)
+                save_view(full, scratch / PREVIEWS[0], front)
+                render = App.newDocument("LivisBezelRender")
+                vis = feature(render, "Bezel", "屏框", frame, (.87, .79, .69))
+                vis.ViewObject.DisplayMode = "Shaded"
+                vis.ViewObject.Deviation = .025
+                render.recompute()
+                save_view(render, scratch / PREVIEWS[1],
+                          App.Rotation(V(0, 0, 1), 33) * App.Rotation(X, 72))
+                save_view(trial, scratch / PREVIEWS[2],
+                          App.Rotation(V(0, 0, 1), 153) * App.Rotation(X, 69))
+            trial.saveAs(str(scratch / TRIAL))
+            full.saveAs(str(scratch / FULL))
+            # Publish only after all validation, saving and rendering have passed.
+            # A link creation is exclusive and fails if an output appeared mid-run.
+            published = []
+            try:
+                for name in names:
+                    destination = output / name
+                    os.link(scratch / name, destination)
+                    published.append(destination)
+            except OSError:
+                for destination in published:
+                    destination.unlink()
+                raise
+        finally:
+            for doc in (render, trial, full):
+                if doc is not None:
+                    App.closeDocument(doc.Name)
+            if previous and previous in App.listDocuments():
+                App.setActiveDocument(previous)
+    print(f"Deliverables: {output}", flush=True)
+
+
+if __name__ == "__main__":
+    if "__file__" in globals():
+        main(Path(__file__).resolve())
+    elif os.environ.get("LIVIS_BEZEL_MACRO"):
+        main(Path(os.environ["LIVIS_BEZEL_MACRO"]).resolve())
+    else:
+        raise RuntimeError("Set LIVIS_BEZEL_MACRO to the absolute path of this macro.")

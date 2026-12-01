@@ -1,0 +1,118 @@
+{
+  "source_sha256": "229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553",
+  "accepted_trial_sha256": "8d7eec261139e1786bb32401d07461a426bed765b15268230a751cb26f1c5d4b",
+  "output_sha256": "955a1ebb2ec5e78d5df6b1c587f4e2adf71bfc0b2854cf2fe00fec209a437bcd",
+  "changed_objects": [
+    "SpeakerBackCup",
+    "SpeakerRetainer",
+    "SpeakerPlaceholder"
+  ],
+  "removed_pad_references": [
+    "SpeakerFrontSeal",
+    "SpeakerBackSeal"
+  ],
+  "seat_y_mm": 30.8,
+  "lip_mm": 1.5,
+  "cup_rear_geometry_preserved": true,
+  "cup_mouth_geometry_matches_trial": true,
+  "rim_contact_reference_y_mm": [
+    30.8,
+    33.2
+  ],
+  "pad_required": false,
+  "assembly_overlap_mm3": {
+    "SpeakerBackCup/UpperLeft": 0.0,
+    "SpeakerBackCup/UpperRight": 0.0,
+    "SpeakerBackCup/LowerShell": 0.0,
+    "SpeakerBackCup/PCBPlaceholder": 0.0,
+    "SpeakerBackCup/ScreenFrame": 0.0,
+    "SpeakerBackCup/ScreenRetainer": 0.0,
+    "SpeakerBackCup/USBPlaceholder": 0.0,
+    "SpeakerBackCup/SpeakerMountScrew1": 0.0,
+    "SpeakerBackCup/SpeakerMountScrew2": 0.0,
+    "SpeakerBackCup/NutSpeakerMount1": 0.0,
+    "SpeakerBackCup/NutSpeakerMount2": 0.0,
+    "SpeakerBackCup/SpeakerRingScrew1": 0.0,
+    "SpeakerBackCup/SpeakerRingScrew2": 0.0,
+    "SpeakerBackCup/NutSpeakerRing1": 0.0,
+    "SpeakerBackCup/NutSpeakerRing2": 0.0,
+    "SpeakerBackCup/SpeakerMountDriver1": 0.0,
+    "SpeakerBackCup/SpeakerMountDriver2": 0.0,
+    "SpeakerRetainer/UpperLeft": 0.0,
+    "SpeakerRetainer/UpperRight": 0.0,
+    "SpeakerRetainer/LowerShell": 0.0,
+    "SpeakerRetainer/PCBPlaceholder": 0.0,
+    "SpeakerRetainer/ScreenFrame": 0.0,
+    "SpeakerRetainer/ScreenRetainer": 0.0,
+    "SpeakerRetainer/USBPlaceholder": 0.0,
+    "SpeakerRetainer/SpeakerMountScrew1": 0.0,
+    "SpeakerRetainer/SpeakerMountScrew2": 0.0,
+    "SpeakerRetainer/NutSpeakerMount1": 0.0,
+    "SpeakerRetainer/NutSpeakerMount2": 0.0,
+    "SpeakerRetainer/SpeakerRingScrew1": 0.0,
+    "SpeakerRetainer/SpeakerRingScrew2": 0.0,
+    "SpeakerRetainer/NutSpeakerRing1": 0.0,
+    "SpeakerRetainer/NutSpeakerRing2": 0.0,
+    "SpeakerRetainer/SpeakerMountDriver1": 0.0,
+    "SpeakerRetainer/SpeakerMountDriver2": 0.0,
+    "SpeakerPlaceholder/UpperLeft": 0.0,
+    "SpeakerPlaceholder/UpperRight": 0.0,
+    "SpeakerPlaceholder/LowerShell": 0.0,
+    "SpeakerPlaceholder/PCBPlaceholder": 0.0,
+    "SpeakerPlaceholder/ScreenFrame": 0.0,
+    "SpeakerPlaceholder/ScreenRetainer": 0.0,
+    "SpeakerPlaceholder/USBPlaceholder": 0.0,
+    "SpeakerPlaceholder/SpeakerMountScrew1": 0.0,
+    "SpeakerPlaceholder/SpeakerMountScrew2": 0.0,
+    "SpeakerPlaceholder/NutSpeakerMount1": 0.0,
+    "SpeakerPlaceholder/NutSpeakerMount2": 0.0,
+    "SpeakerPlaceholder/SpeakerRingScrew1": 0.0,
+    "SpeakerPlaceholder/SpeakerRingScrew2": 0.0,
+    "SpeakerPlaceholder/NutSpeakerRing1": 0.0,
+    "SpeakerPlaceholder/NutSpeakerRing2": 0.0,
+    "SpeakerPlaceholder/SpeakerMountDriver1": 0.0,
+    "SpeakerPlaceholder/SpeakerMountDriver2": 0.0,
+    "cup/retainer": 0.0,
+    "cup/rim": 0.0,
+    "retainer/rim": 0.0
+  },
+  "temporary_mesh_readback": {
+    "cup": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 5296,
+      "bbox_mm": [
+        55.6,
+        47.0,
+        27.5
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 10217.08496,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    },
+    "ring": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 2802,
+      "bbox_mm": [
+        54.79949,
+        43.30141,
+        3.4
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 1150.58777,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    }
+  },
+  "scope": "No-pad contact envelope from trial alignment, not a measured loudspeaker profile. Real wire routing and final acoustic fit are not represented.",
+  "final_path": "docs/mechanical/freecad/Livis_95mm_最新整机.FCStd",
+  "saved_model_reopen": {
+    "object_count": 146,
+    "unchanged_shapes_and_positions": 94,
+    "retainer_matches_trial": true
+  }
+}

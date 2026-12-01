@@ -1,0 +1,187 @@
+{
+  "source_sha256": "229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553",
+  "nominal_speaker_envelope_mm": [
+    40,
+    7
+  ],
+  "mount_fixture_original_seat_center_distance_mm": 49.6,
+  "solids": {
+    "BackCup": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 9680.76459
+    },
+    "FrontRing": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 494.56231
+    },
+    "MountFixture": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 2690.89889
+    }
+  },
+  "stl_readback": {
+    "01_原喇叭背腔_开口朝上.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 4614,
+      "bbox_mm": [
+        55.6,
+        47.0,
+        27.5
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 9682.20117,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    },
+    "02_原前压环_平放.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 1580,
+      "bbox_mm": [
+        54.79949,
+        43.63331,
+        1.0
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 494.51163,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    },
+    "03_下壳双安装座_试配底板.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 2848,
+      "bbox_mm": [
+        61.6,
+        12.6,
+        11.7
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 2690.19482,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    }
+  },
+  "trial_static_overlap_mm3": {
+    "BackCup/FrontRing": 0.0,
+    "BackCup/MountFixture": 0.0,
+    "FrontRing/MountFixture": 0.0,
+    "BackCup/SpeakerPlaceholder": 0.0,
+    "BackCup/SpeakerFrontSeal": 0.0,
+    "BackCup/SpeakerBackSeal": 0.0,
+    "BackCup/SpeakerMountScrew1": 0.0,
+    "BackCup/SpeakerMountScrew2": 0.0,
+    "BackCup/SpeakerRingScrew1": 0.0,
+    "BackCup/SpeakerRingScrew2": 0.0,
+    "BackCup/NutSpeakerMount1": 0.0,
+    "BackCup/NutSpeakerMount2": 0.0,
+    "BackCup/NutSpeakerRing1": 0.0,
+    "BackCup/NutSpeakerRing2": 0.0,
+    "FrontRing/SpeakerPlaceholder": 0.0,
+    "FrontRing/SpeakerFrontSeal": 0.0,
+    "FrontRing/SpeakerBackSeal": 0.0,
+    "FrontRing/SpeakerMountScrew1": 0.0,
+    "FrontRing/SpeakerMountScrew2": 0.0,
+    "FrontRing/SpeakerRingScrew1": 0.0,
+    "FrontRing/SpeakerRingScrew2": 0.0,
+    "FrontRing/NutSpeakerMount1": 0.0,
+    "FrontRing/NutSpeakerMount2": 0.0,
+    "FrontRing/NutSpeakerRing1": 0.0,
+    "FrontRing/NutSpeakerRing2": 0.0,
+    "MountFixture/SpeakerMountScrew1": 0.0,
+    "MountFixture/SpeakerMountScrew2": 0.0,
+    "MountFixture/NutSpeakerMount1": 0.0,
+    "MountFixture/NutSpeakerMount2": 0.0
+  },
+  "full_model_clearance_mm3": {
+    "BackCup/LowerShell": 0.0,
+    "BackCup/UpperLeft": 0.0,
+    "BackCup/UpperRight": 0.0,
+    "BackCup/PCBPlaceholder": 0.0,
+    "BackCup/ScreenRetainer": 0.0,
+    "BackCup/ScreenFrame": 0.0,
+    "BackCup/USBPlaceholder": 0.0,
+    "FrontRing/LowerShell": 0.0,
+    "FrontRing/UpperLeft": 0.0,
+    "FrontRing/UpperRight": 0.0,
+    "FrontRing/PCBPlaceholder": 0.0,
+    "FrontRing/ScreenRetainer": 0.0,
+    "FrontRing/ScreenFrame": 0.0,
+    "FrontRing/USBPlaceholder": 0.0
+  },
+  "sampled_removal_overlap_mm3": {
+    "speaker_outwards_step_1mm": {
+      "0": 0.0,
+      "1": 0.0,
+      "2": 0.0,
+      "3": 0.0,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0,
+      "9": 0.0,
+      "10": 0.0,
+      "11": 0.0,
+      "12": 0.0
+    },
+    "ring_outwards_step_1mm": {
+      "0": 0.0,
+      "1": 0.0,
+      "2": 0.0,
+      "3": 0.0,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0,
+      "9": 0.0,
+      "10": 0.0,
+      "11": 0.0,
+      "12": 0.0
+    },
+    "cup_lift_off_fixture_step_2mm": {
+      "0": 0.0,
+      "2": 0.0,
+      "4": 0.0,
+      "6": 0.0,
+      "8": 0.0,
+      "10": 0.0,
+      "12": 0.0,
+      "14": 0.0,
+      "16": 0.0
+    }
+  },
+  "scope": [
+    "The two original lower-shell seats are carried on a flat trial base.",
+    "The grille and fabric are only part of the full assembly check.",
+    "Weld tabs, wiring, diaphragm travel and actual seals require the real speaker."
+  ],
+  "offline_slice": {
+    "printer": "Bambu Lab A1",
+    "nozzle_mm": 0.4,
+    "layer_mm": 0.2,
+    "material": "Generic PLA",
+    "single_plate_by_layer": true,
+    "automatic_tree_support": true,
+    "estimated_seconds": 2803,
+    "estimated_grams": 16.59,
+    "stl_sha256": {
+      "02_原前压环_平放.stl": "2bfe04a4031d8a81ff50116873d1b52294f5c9b1a14bd9f6fb2adcaca7543023",
+      "01_原喇叭背腔_开口朝上.stl": "aecc0de20c82a1e6d2eb4576629f1a934b392c706dce3916471e238199c4cec3",
+      "03_下壳双安装座_试配底板.stl": "b41308d5ebfa0e447754fec01fc734eef1805bbd5b1dc6f4ce67721bccd47af7"
+    },
+    "project_sha256": "240f924e01d91a07a85b01846628b8df59db9fdd76fdd9c72177e4f8c3eacb51",
+    "sent_to_printer": false
+  }
+}

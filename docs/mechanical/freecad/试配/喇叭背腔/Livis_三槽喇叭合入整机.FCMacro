@@ -1,0 +1,116 @@
+"""Install the fitted, pad-free three-slot speaker assembly in a full model."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+SOURCE_SHA = '229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553'
+TRIAL_SHA = '8d7eec261139e1786bb32401d07461a426bed765b15268230a751cb26f1c5d4b'
+TRIAL = Path('三槽腔口') / 'Livis_40mm喇叭_三槽腔口与压环.FCStd'
+MODEL = 'Livis_95mm_三槽喇叭整机.FCStd'
+REPORT = '三槽喇叭合入整机_检查.json'
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def slab(start, end):
+    return Part.makeBox(70, end-start, 64, V(-35,start,11))
+
+
+def main(macro):
+    here=macro.parent
+    freecad=here.parents[1]
+    source=freecad/'屏框试配'/'Livis_95mm_低台阶压环整机.FCStd'
+    if digest(source)!=SOURCE_SHA or digest(here/TRIAL)!=TRIAL_SHA:
+        raise RuntimeError('Full model or physical-fit trial input has changed.')
+    api=runpy.run_path(str(freecad/'屏框试配'/'Livis_屏框试配_生成.FCMacro'))
+    notch=runpy.run_path(str(here/'三槽腔口'/'Livis_三槽腔口试配_生成.FCMacro'))
+    out=Path(os.environ.get('LIVIS_SPEAKER_MERGE_OUTPUT',str(here))).resolve()
+    out.mkdir(parents=True,exist_ok=True)
+    for n in (MODEL,REPORT):
+        if (out/n).exists():
+            raise FileExistsError(out/n)
+    prev=App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.speaker_merge_',dir=out) as temp:
+        tmp=Path(temp)
+        doc=trial=None
+        try:
+            a=tmp/'SpeakerFullSource.FCStd'
+            b=tmp/'SpeakerAcceptedTrial.FCStd'
+            shutil.copyfile(source,a)
+            shutil.copyfile(here/TRIAL,b)
+            doc=App.openDocument(str(a))
+            trial=App.openDocument(str(b))
+            old=doc.SpeakerBackCup.Shape
+            cut=notch['REAR_CUT']
+            original_rear=old.common(slab(4,cut+.15))
+            cup=api['one_solid']('Complete back cup',original_rear.fuse(trial.ShortCup.Shape).removeSplitter())
+            ring=api['one_solid']('Accepted retainer',trial.MatchedRing.Shape.copy())
+            # Derive only the contact-envelope datum from the tested stack.
+            # The basket and terminals have no as-measured CAD profile.
+            seat=trial.FlangeReference.Shape.BoundBox.YMin
+            rim_front=trial.PadReference.Shape.BoundBox.YMax
+            rim=notch['cylinder'](20,seat,rim_front)
+            changes={'SpeakerBackCup':cup,'SpeakerRetainer':ring,'SpeakerPlaceholder':rim}
+            refs=('UpperLeft','UpperRight','LowerShell','PCBPlaceholder','ScreenFrame','ScreenRetainer',
+                  'USBPlaceholder','SpeakerMountScrew1','SpeakerMountScrew2','NutSpeakerMount1',
+                  'NutSpeakerMount2','SpeakerRingScrew1','SpeakerRingScrew2','NutSpeakerRing1',
+                  'NutSpeakerRing2','SpeakerMountDriver1','SpeakerMountDriver2')
+            checks={f'{name}/{ref}':api['overlap'](body,doc.getObject(ref).Shape)
+                    for name,body in changes.items() for ref in refs}
+            checks.update({'cup/retainer':api['overlap'](cup,ring),'cup/rim':api['overlap'](cup,rim),
+                           'retainer/rim':api['overlap'](ring,rim)})
+            if any(v>.001 for v in checks.values()):
+                raise RuntimeError(f'Assembly intersections: {checks}')
+            rear=cup.common(slab(4,cut-.01))
+            mouth=cup.common(slab(cut+.01,38))
+            prior_rear=old.common(slab(4,cut-.01))
+            accepted_mouth=trial.ShortCup.Shape.common(slab(cut+.01,38))
+            for label,new,old_slice in (('rear',rear,prior_rear),('mouth',mouth,accepted_mouth)):
+                if abs(new.Volume-old_slice.Volume)>.01 or abs(new.Volume-api['overlap'](new,old_slice))>.01:
+                    raise RuntimeError(f'{label} geometry deviates from the expected source.')
+            mesh={}
+            for n,s,orientation in (('cup',cup,90),('ring',ring,-90)):
+                mesh[n]=api['export_stl'](s,orientation,tmp/f'{n}.stl')
+            labels=('喇叭完整背腔｜试装通过的三槽承托与原支脚',
+                    '喇叭前压环｜加厚、内凸 1.5 mm、无垫装配',
+                    '喇叭硬外框接触包络｜按无垫试装配置示意')
+            for (name,shape),label in zip(changes.items(),labels):
+                o=doc.getObject(name)
+                o.Shape,o.Label=shape,label
+            for name in ('SpeakerFrontSeal','SpeakerBackSeal'):
+                doc.removeObject(name)
+            doc.Label='Livis 95 mm｜低台阶屏幕压环与无垫三槽喇叭'
+            doc.recompute()
+            doc.saveAs(str(tmp/MODEL))
+            report={'source_sha256':SOURCE_SHA,'accepted_trial_sha256':TRIAL_SHA,
+                    'output_sha256':digest(tmp/MODEL),'changed_objects':list(changes),
+                    'removed_pad_references':['SpeakerFrontSeal','SpeakerBackSeal'],
+                    'seat_y_mm':round(seat,4),'lip_mm':notch['LIP'],
+                    'cup_rear_geometry_preserved':True,'cup_mouth_geometry_matches_trial':True,
+                    'rim_contact_reference_y_mm':[round(seat,4),round(rim_front,4)],
+                    'pad_required':False,'assembly_overlap_mm3':checks,'temporary_mesh_readback':mesh,
+                    'scope':'No-pad contact envelope from trial alignment, not a measured loudspeaker profile. Real wire routing and final acoustic fit are not represented.'}
+            (tmp/REPORT).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+            for n in (MODEL,REPORT):
+                os.link(tmp/n,out/n)
+            print(report['output_sha256'])
+        finally:
+            for opened in (trial,doc):
+                if opened is not None:
+                    App.closeDocument(opened.Name)
+            if prev and prev in App.listDocuments():
+                App.setActiveDocument(prev)
+
+
+if __name__=='__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_SPEAKER_MERGE_MACRO']).resolve())

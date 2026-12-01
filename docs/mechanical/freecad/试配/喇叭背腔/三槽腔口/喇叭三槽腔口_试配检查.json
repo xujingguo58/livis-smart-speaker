@@ -1,0 +1,120 @@
+{
+  "source_sha256": "229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553",
+  "seat_y_mm": 30.8,
+  "cup_rear_cut_y_mm": 26.5,
+  "retainer_seat_to_shoulder_mm": 3.9,
+  "flange_trial_thickness_mm": 2.0,
+  "lip_mm": 1.5,
+  "pad_nominal_uncompressed_mm": 0.5,
+  "pad_nominal_installed_mm": 0.4,
+  "notches": [
+    {
+      "name": "terminal",
+      "angle_deg_from_x_towards_z": 90,
+      "width_mm": 11.0,
+      "radial_tool_limit_mm": 21.0,
+      "depth_below_shoulder_mm": 2.8
+    },
+    {
+      "name": "rib_left",
+      "angle_deg_from_x_towards_z": 210,
+      "width_mm": 8.5,
+      "radial_tool_limit_mm": 20.3,
+      "depth_below_shoulder_mm": 2.8
+    },
+    {
+      "name": "rib_right",
+      "angle_deg_from_x_towards_z": 330,
+      "width_mm": 8.5,
+      "radial_tool_limit_mm": 20.3,
+      "depth_below_shoulder_mm": 2.8
+    }
+  ],
+  "solids": {
+    "cup": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 2753.53467
+    },
+    "ring": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 1150.73918
+    }
+  },
+  "installed_overlap_mm3": {
+    "cup/retainer": 0.0,
+    "cup/nominal_flange": 0.0,
+    "retainer/nominal_flange": 0.0,
+    "cup/nominal_pad": 0.0,
+    "retainer/nominal_pad": 0.0,
+    "cup/SpeakerRingScrew1": 0.0,
+    "cup/SpeakerRingScrew2": 0.0,
+    "cup/NutSpeakerRing1": 0.0,
+    "cup/NutSpeakerRing2": 0.0,
+    "cup/SpeakerRingDriver1": 0.0,
+    "cup/SpeakerRingDriver2": 0.0,
+    "retainer/SpeakerRingScrew1": 0.0,
+    "retainer/SpeakerRingScrew2": 0.0,
+    "retainer/NutSpeakerRing1": 0.0,
+    "retainer/NutSpeakerRing2": 0.0,
+    "retainer/SpeakerRingDriver1": 0.0,
+    "retainer/SpeakerRingDriver2": 0.0
+  },
+  "slot_probe_overlap_mm3": {
+    "terminal": 0.0,
+    "rib_left": 0.0,
+    "rib_right": 0.0
+  },
+  "stl_readback": {
+    "01_喇叭三槽腔口短截件.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 3400,
+      "bbox_mm": [
+        54.8,
+        44.0,
+        8.0
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 2752.50513,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    },
+    "02_配套喇叭压环_凸台1.5mm.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 2802,
+      "bbox_mm": [
+        54.79949,
+        43.30141,
+        3.4
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 1150.58777,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0
+    }
+  },
+  "limits": "Angle spacing, terminal and rib dimensions, flange thickness and pad compression are trial assumptions.",
+  "offline_slice": {
+    "printer": "A1",
+    "nozzle_mm": 0.4,
+    "layer_mm": 0.2,
+    "material": "Generic PLA",
+    "tree_support": true,
+    "support_used": true,
+    "estimated_seconds": 840,
+    "estimated_grams": 4.52,
+    "stl_sha256": {
+      "01_喇叭三槽腔口短截件.stl": "82445a2ce8dc30bd4971de855a06a59c1cb63978c468533d030ea828dbfd49b7",
+      "02_配套喇叭压环_凸台1.5mm.stl": "59cdf17dcc8f1d4a70ec7167c898ff006d019dfe0a59b561682297fab4eb1a1a"
+    },
+    "project_sha256": "d8f2e391768fd2446f2c6d7f4ab7ababbbd22dba60e09dbd4d4e1844f9b74352",
+    "sent_to_printer": false
+  }
+}

@@ -1,0 +1,168 @@
+"""Build the low-step back-plate retainer for the reinforced bezel."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Mesh
+import MeshPart
+import Part
+
+V = App.Vector
+Y = V(0, 1, 0)
+SCREEN_SEAT = -34.0
+MODULE_THICKNESS = 3.31
+PAD_GAP = .40
+PAD_PLANE = SCREEN_SEAT + MODULE_THICKNESS + PAD_GAP
+RING_FRONT = -29.0
+RING_BACK = -26.55
+ARM_WIDTH = 6.1
+ARM_ROOT_FRONT = -28.55
+SCREW_SEAT = -27.6
+CENTER_Z = 47.0
+PAD_CENTERS = ((-15, 28.9), (15, 28.9), (0, 70.5))
+FULL = Path('屏框补厚试件') / 'Livis_95mm_屏框补厚与清理口试配.FCStd'
+SOURCE_HASH = '76ed62add77c493d38a5571fb6b40bc02cf54c4fe9fc9076c37572af24eaa187'
+STL = 'Livis_金属背板压环_低台阶加宽臂_试件.stl'
+MODEL = 'Livis_金属背板压环_低台阶加宽臂_试件.FCStd'
+REPORT = '低台阶压环_检查.json'
+
+
+def cylinder(x, z, r, start, end):
+    return Part.makeCylinder(r, end - start, V(x, start, z), Y)
+
+
+def overlap(a, b):
+    if not a.BoundBox.intersect(b.BoundBox):
+        return 0.0
+    return round(a.common(b).Volume, 6)
+
+
+def verify(shape):
+    if not shape.isValid() or len(shape.Solids) != 1 or not all(s.isClosed() for s in shape.Shells):
+        raise RuntimeError('The retainer must be one valid, closed solid.')
+    return shape
+
+
+def wing_section(x, z, half_width, low, high):
+    p = [V(x - half_width, low, z), V(x + half_width, low, z),
+         V(x + half_width, high, z), V(x - half_width, high, z)]
+    return Part.makePolygon(p + p[:1])
+
+
+def make_retainer(old, screws):
+    # The rear surface is planar for bed placement. The C opens at
+    # the bottom so the pads and ring stay away from the modeled FPC exit.
+    ring = cylinder(0, CENTER_Z, 25.6, RING_FRONT, RING_BACK).cut(
+        cylinder(0, CENTER_Z, 22.0, RING_FRONT - .1, RING_BACK + .1))
+    notch = Part.Face(Part.makePolygon([
+        V(0, RING_FRONT - .1, CENTER_Z), V(-15, RING_FRONT - .1, CENTER_Z - 32),
+        V(15, RING_FRONT - .1, CENTER_Z - 32), V(0, RING_FRONT - .1, CENTER_Z)]))
+    ring = ring.cut(notch.extrude(Y * (RING_BACK - RING_FRONT + .2)))
+    for x, z in PAD_CENTERS:
+        ring = ring.fuse(cylinder(x, z, 1.85, PAD_PLANE, RING_FRONT + .25))
+    for screw in screws:
+        box = screw.BoundBox
+        x, z = (box.XMin + box.XMax) / 2, (box.ZMin + box.ZMax) / 2
+        sign = 1 if x > 0 else -1
+        ear = old.common(cylinder(x, z, 3.3, -29, SCREW_SEAT + .05))
+        arm = Part.makeLoft([
+            wing_section(x, z + 1.25, ARM_WIDTH/2, ARM_ROOT_FRONT, RING_BACK),
+            wing_section(sign * 15.1, 28.9, ARM_WIDTH/2, RING_FRONT, RING_BACK)], True)
+        ring = ring.fuse(arm).fuse(ear)
+        # Retain the screw seat and leave a straight access path to the head.
+        ring = ring.cut(cylinder(x, z, 1.2, -29.1, RING_BACK + 1)).cut(cylinder(x, z, 1.95, SCREW_SEAT, RING_BACK + 1))
+    return verify(ring.removeSplitter())
+
+
+def mesh_export(shape, path):
+    printed = shape.copy()
+    printed.rotate(V(), V(1, 0, 0), -90)
+    mesh = MeshPart.meshFromShape(Shape=printed, LinearDeflection=.03, AngularDeflection=.16,
+                                  Relative=False)
+    mesh.translate(0, 0, -mesh.BoundBox.ZMin)
+    mesh.write(str(path))
+    mesh = Mesh.Mesh(str(path))
+    if not mesh.isSolid() or mesh.hasNonManifolds() or mesh.countComponents() != 1:
+        raise RuntimeError('STL failed the closed mesh check.')
+    b = mesh.BoundBox
+    return {'closed': True, 'nonmanifold': False, 'components': 1,
+            'size_mm': [round(v, 3) for v in (b.XLength, b.YLength, b.ZLength)],
+            'facets': mesh.CountFacets, 'min_z_mm': round(b.ZMin, 6)}
+
+
+def main(macro_path):
+    here = macro_path.parent
+    output = Path(os.environ.get('LIVIS_LOW_CLIP_OUTPUT', str(here))).resolve()
+    source = here.parent / FULL
+    if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_HASH:
+        raise RuntimeError('The screen assembly source does not match.')
+    output.mkdir(parents=True, exist_ok=True)
+    for name in (STL, MODEL, REPORT):
+        if (output / name).exists():
+            raise FileExistsError(output / name)
+    previous = App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.build_', dir=output) as tmp:
+        scratch = Path(tmp)
+        source_copy = scratch / 'LivisLowRetainerSource.FCStd'
+        shutil.copyfile(source, source_copy)
+        assembly = App.openDocument(str(source_copy))
+        trial = None
+        try:
+            original = assembly.ScreenRetainer.Shape
+            screws = [assembly.getObject(n).Shape for n in ('ClipScrew1', 'ClipScrew2')]
+            retainer = make_retainer(original, screws)
+            names = ('ScreenFrame', 'ScreenEnvelope', 'FPCEnvelope', 'ClipScrew1', 'ClipScrew2',
+                     'NutScreenClip1', 'NutScreenClip2', 'ScreenClipDriver1', 'ScreenClipDriver2',
+                     'LowerShell', 'UpperLeft', 'UpperRight', 'PCBPlaceholder', 'SpeakerBackCup')
+            clashes = {n: overlap(retainer, assembly.getObject(n).Shape) for n in names}
+            if any(v > .001 for v in clashes.values()):
+                raise RuntimeError(f'Installed clash check: {clashes}')
+            readback = mesh_export(retainer, scratch/STL)
+            trial = App.newDocument('LivisLowRetainer')
+            trial.Label = 'Livis 金属背板压环｜低台阶、加宽臂试件'
+            printable = trial.addObject('Part::Feature', 'LowRetainer')
+            printable.Label = '打印件｜低台阶加宽臂，原 M2 孔位'
+            printable.Shape = retainer
+            for n in ('ScreenFrame', 'ScreenEnvelope', 'ClipScrew1', 'ClipScrew2'):
+                ref = trial.addObject('Part::Feature', n + 'Reference')
+                ref.Label = n + '｜装配参考'
+                ref.Shape = assembly.getObject(n).Shape.copy()
+                if App.GuiUp:
+                    ref.Visibility = False
+            trial.recompute()
+            if App.GuiUp:
+                import FreeCADGui as Gui
+                Gui.getDocument(trial.Name).activeView().viewAxonometric()
+                Gui.getDocument(trial.Name).activeView().fitAll()
+            trial.saveAs(str(scratch/MODEL))
+            report = {'source_sha256': SOURCE_HASH,
+                      'nominal_module_thickness_mm': MODULE_THICKNESS,
+                      'nominal_back_plate_to_hard_contact_gap_mm': PAD_GAP,
+                      'nominal_gap_over_drawing_thickness_range_mm': [.20, .60],
+                      'contact_y_mm': round(PAD_PLANE, 2),
+                      'arm_width_before_hole_relief_mm': ARM_WIDTH,
+                      'arm_root_section_depth_before_hole_relief_mm': round(RING_BACK-ARM_ROOT_FRONT, 2),
+                      'ring_section_depth_mm': round(RING_BACK-RING_FRONT, 2),
+                      'screw_seat_y_mm': SCREW_SEAT, 'pad_centers_xz_mm': PAD_CENTERS,
+                      'installed_intersections_mm3': clashes, 'stl_readback': readback,
+                      'limits': ['Real metal back plate, foam pads and FPC routing are not measured.',
+                                 'The screen envelope is the earlier flat reference. Contact fit is a physical trial.',
+                                 'Arm strength and pad preload require a physical trial.']}
+            (scratch/REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+            for name in (STL, MODEL, REPORT):
+                os.link(scratch/name, output/name)
+            print(report)
+        finally:
+            if trial:
+                App.closeDocument(trial.Name)
+            App.closeDocument(assembly.Name)
+            if previous and previous in App.listDocuments():
+                App.setActiveDocument(previous)
+
+
+if __name__ == '__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_LOW_CLIP_MACRO']).resolve())

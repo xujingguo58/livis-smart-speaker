@@ -1,0 +1,54 @@
+{
+  "software": "Bambu Studio 2.9.2.62",
+  "profile": {
+    "printer": "Bambu Lab A1 0.4 nozzle",
+    "process": "0.20mm Standard @BBL A1",
+    "material": "Generic PLA @BBL A1"
+  },
+  "arranged": true,
+  "auto_orient": false,
+  "selected_settings": {
+    "enable_support": "1",
+    "support_type": "tree(auto)",
+    "support_on_build_plate_only": "0",
+    "support_threshold_angle": "30",
+    "support_top_z_distance": "0.2",
+    "layer_height": "0.2",
+    "elefant_foot_compensation": "0.075"
+  },
+  "slice_success": true,
+  "part_count": 3,
+  "plate_metadata": {
+    "index": "1",
+    "extruder_type": "0",
+    "nozzle_volume_type": "0",
+    "printer_model_id": "",
+    "nozzle_diameters": "0.4",
+    "timelapse_type": "0",
+    "prediction": "3920",
+    "weight": "17.00",
+    "pause_count": "0",
+    "first_layer_time": "0.000000",
+    "outside": "false",
+    "support_used": "true",
+    "label_object_enabled": "true",
+    "support_material_on_wipe_tower": "false",
+    "enable_filament_dynamic_map": "false",
+    "has_filament_switcher": "false",
+    "multi_nozzle_diameter_mode": "0",
+    "filament_maps": "1",
+    "limit_filament_maps": "0"
+  },
+  "support_and_bridge_feature_blocks": {
+    "Support": 234,
+    "Support interface": 22,
+    "Bridge": 31
+  },
+  "warnings": [],
+  "stl_sha256": {
+    "01_完整屏框_正面朝下.stl": "2b5ec5c1b5e329ab27e19c4ed9aa408b40b801e27301204358378dbb7959085f",
+    "02_C形压环_背面朝下.stl": "6f7d67dd36fe89bf154fc96455fcb43621eba39bc49fa4c8a0122f2634f7ba78",
+    "03_下壳前段_机身底面朝下.stl": "463db2df73fdae98ac7df0ebf2ef0fecc48b97ac54a7eaa71f76a6c8a2a5ffbd"
+  },
+  "sent_to_printer": false
+}

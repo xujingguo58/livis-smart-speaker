@@ -1,0 +1,103 @@
+"""Integrate the approved low-step retainer into a copy of the reinforced assembly."""
+import hashlib
+import itertools
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+
+import FreeCAD as App
+
+FRAME_MODEL = Path('屏框补厚试件') / 'Livis_95mm_屏框补厚与清理口试配.FCStd'
+RETAINER_FOLDER = Path('低台阶压环试件')
+RETAINER_MODEL = RETAINER_FOLDER / 'Livis_金属背板压环_低台阶加宽臂_试件.FCStd'
+FRAME_SHA = '76ed62add77c493d38a5571fb6b40bc02cf54c4fe9fc9076c37572af24eaa187'
+RETAINER_SHA = 'e93c666cc0b9262ddf3420b925b5196ba88916d59e04cccf2c091e9df777d281'
+MODEL = 'Livis_95mm_低台阶压环整机.FCStd'
+REPORT = '低台阶压环合入整机_检查.json'
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main(macro):
+    base = macro.parent
+    output = Path(os.environ.get('LIVIS_RETAINER_MERGE_OUTPUT', str(base))).resolve()
+    for name in (MODEL, REPORT):
+        if (output / name).exists():
+            raise FileExistsError(output / name)
+    for path, expected in ((base / FRAME_MODEL, FRAME_SHA), (base / RETAINER_MODEL, RETAINER_SHA)):
+        if digest(path) != expected:
+            raise RuntimeError(f'Input model changed: {path}')
+    output.mkdir(parents=True, exist_ok=True)
+    low = runpy.run_path(str(base / RETAINER_FOLDER / 'Livis_低台阶压环_生成.FCMacro'))
+    previous = App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.retainer_merge_', dir=output) as tmp:
+        work = Path(tmp)
+        full = None
+        trial = None
+        try:
+            frame_copy = work / 'ReinforcedAssemblySource.FCStd'
+            trial_copy = work / 'LowRetainerTrialSource.FCStd'
+            shutil.copyfile(base / FRAME_MODEL, frame_copy)
+            shutil.copyfile(base / RETAINER_MODEL, trial_copy)
+            full = App.openDocument(str(frame_copy))
+            trial = App.openDocument(str(trial_copy))
+            retainer = low['verify'](trial.LowRetainer.Shape.copy())
+            changed = {'ScreenRetainer': retainer}
+            # Model the pads at their installed nominal thickness. The flat
+            # screen envelope supplies the nominal back-plate datum only.
+            back_plate = low['SCREEN_SEAT'] + low['MODULE_THICKNESS']
+            for index, (x, z) in enumerate(low['PAD_CENTERS'], 1):
+                changed[f'SoftPad{index}'] = low['cylinder'](x, z, 1.85, back_plate, low['PAD_PLANE'])
+            obstacles = ('ScreenFrame', 'ScreenEnvelope', 'FPCEnvelope', 'LowerShell', 'UpperLeft',
+                         'UpperRight', 'ClipScrew1', 'ClipScrew2', 'NutScreenClip1', 'NutScreenClip2',
+                         'ScreenClipDriver1', 'ScreenClipDriver2', 'PCBPlaceholder', 'SpeakerBackCup')
+            overlap = low['overlap']
+            checks = {name: {n: overlap(shape, full.getObject(n).Shape) for n in obstacles}
+                      for name, shape in changed.items()}
+            attached = {f'{a}/{b}': overlap(changed[a], changed[b])
+                        for a, b in itertools.combinations(changed, 2)}
+            if any(v > .001 for result in checks.values() for v in result.values()) or any(
+                    v > .001 for v in attached.values()):
+                raise RuntimeError(f'Installed collisions: {checks}, {attached}')
+            for name, shape in changed.items():
+                obj = full.getObject(name)
+                visible = obj.Visibility if App.GuiUp else False
+                obj.Shape = shape
+                if name == 'ScreenRetainer':
+                    obj.Label = '屏幕 C 形压环｜低台阶、宽臂、原两处 M2'
+                else:
+                    obj.Label = f'屏幕软垫 {name[-1]}｜金属背板接触、名义压后 0.4 mm'
+                if App.GuiUp:
+                    obj.Visibility = visible
+            full.Label = 'Livis 95 mm｜补厚屏框、低台阶压环'
+            full.recompute()
+            full.saveAs(str(work / MODEL))
+            report = {
+                'inputs': {str(FRAME_MODEL): FRAME_SHA, str(RETAINER_MODEL): RETAINER_SHA},
+                'changed_objects': list(changed),
+                'nominal_module_thickness_mm': low['MODULE_THICKNESS'],
+                'nominal_installed_pad_thickness_mm': low['PAD_GAP'],
+                'assembly_overlap_mm3': checks,
+                'retainer_and_pads_overlap_mm3': attached,
+                'output_sha256': digest(work / MODEL),
+                'scope': 'Checked against the simplified assembled envelopes. Pad fit and preload remain physical trial items.',
+            }
+            (work / REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+            for name in (MODEL, REPORT):
+                os.link(work / name, output / name)
+            print('Integrated', list(changed), 'SHA-256', report['output_sha256'])
+        finally:
+            for doc in (trial, full):
+                if doc is not None:
+                    App.closeDocument(doc.Name)
+            if previous and previous in App.listDocuments():
+                App.setActiveDocument(previous)
+
+
+if __name__ == '__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_RETAINER_MERGE_MACRO']).resolve())

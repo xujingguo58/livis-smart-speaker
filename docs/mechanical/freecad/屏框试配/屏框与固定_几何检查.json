@@ -1,0 +1,1469 @@
+{
+  "source_sha256": "d7c0228b4e3f2b7af89eb547035956803fa9cb0502dde1b5e94c736e8fe57c29",
+  "freecad": [
+    "1",
+    "1",
+    "4"
+  ],
+  "candidate_mm": {
+    "old_aperture": 54,
+    "throat": 53.0,
+    "front_chamfer_diameter": 56.96,
+    "mask_relief_from_glass": 0.18,
+    "screen_proxy": [
+      66,
+      3.31
+    ],
+    "nominal_active_diameter": 52.92,
+    "fixture_cut_y": -12.0
+  },
+  "solids": {
+    "frame": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 7614.63334
+    },
+    "retainer": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 567.86003
+    },
+    "lower_shell_fixture": {
+      "valid": true,
+      "closed": true,
+      "solid_count": 1,
+      "volume_mm3": 5437.36207
+    }
+  },
+  "stl_readback": {
+    "01_完整屏框_正面朝下.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 20610,
+      "bbox_mm": [
+        79.99564,
+        79.99996,
+        32.73792
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 7538.40088,
+      "discarded_stl_sliver_facets": 2,
+      "readback_volume_delta_mm3": 0.254883,
+      "all_binary_stl_edges_have_two_facets": true
+    },
+    "02_C形压环_背面朝下.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 1428,
+      "bbox_mm": [
+        65.78867,
+        65.8713,
+        2.59
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 567.87543,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0,
+      "all_binary_stl_edges_have_two_facets": true
+    },
+    "03_下壳前段_机身底面朝下.stl": {
+      "closed": true,
+      "nonmanifold": false,
+      "components": 1,
+      "facets": 6684,
+      "bbox_mm": [
+        91.91757,
+        19.83262,
+        41.633
+      ],
+      "z_min_mm": 0.0,
+      "volume_mm3": 5429.81104,
+      "discarded_stl_sliver_facets": 0,
+      "readback_volume_delta_mm3": 0.0,
+      "all_binary_stl_edges_have_two_facets": true
+    }
+  },
+  "frame_static_overlap_mm3": {
+    "LowerShell": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "UpperLeft": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "UpperRight": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "HatReference": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "FPCEnvelope": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ScreenEnvelope": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ScreenActive": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ScreenRetainer": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "SoftPad1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "SoftPad2": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "SoftPad3": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "FrameScrew1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "FrameScrew2": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "NutFrame1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "NutFrame2": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "FrameDriverPath1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "FrameDriverPath2": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ClipScrew1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ClipScrew2": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "NutScreenClip1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "NutScreenClip2": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ScreenClipDriver1": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "ScreenClipDriver2": {
+      "original": 0.0,
+      "revised": 0.0
+    }
+  },
+  "fixture_fastener_overlap_mm3": {
+    "FrameScrew1": {
+      "fixture": 0.0,
+      "lower_shell": 0.0
+    },
+    "FrameScrew2": {
+      "fixture": 0.0,
+      "lower_shell": 0.0
+    },
+    "FrameDriverPath1": {
+      "fixture": 0.0,
+      "lower_shell": 0.0
+    },
+    "FrameDriverPath2": {
+      "fixture": 0.0,
+      "lower_shell": 0.0
+    }
+  },
+  "motion_and_fit_samples_mm3": {
+    "diameter_66_4": 0.088079,
+    "x_offset": {
+      "-0.25": 0.005436,
+      "0": 0.0,
+      "0.25": 0.005436
+    },
+    "z_offset": {
+      "-0.25": 0.131434,
+      "0": 0.0,
+      "0.25": 0.0
+    },
+    "rear_insertion": {
+      "0": 0.0,
+      "1": 0.0,
+      "2": 0.0,
+      "3": 0.0,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0,
+      "9": 0.0,
+      "10": 0.0
+    },
+    "retainer_removal": {
+      "0": 0.0,
+      "1": 0.0,
+      "2": 0.0,
+      "3": 0.0,
+      "4": 0.0,
+      "5": 0.0,
+      "6": 0.0,
+      "7": 0.0,
+      "8": 0.0,
+      "9": 0.0,
+      "10": 0.0
+    },
+    "cartridge_forward_lower_shell": {
+      "0": 0.0,
+      "-2": 0.0,
+      "-4": 0.0,
+      "-6": 0.0,
+      "-8": 0.0,
+      "-10": 0.0,
+      "-12": 0.0,
+      "-14": 0.0,
+      "-16": 0.0,
+      "-18": 0.0,
+      "-20": 0.0,
+      "-22": 0.0,
+      "-24": 0.0
+    }
+  },
+  "nominal_projected_clearance_by_center_offset_mm": {
+    "0": 0.04,
+    "0.05": -0.01,
+    "0.1": -0.06,
+    "0.25": -0.21
+  },
+  "continuous_nut_feed_overlap_mm3": {
+    "frame_35": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "frame_145": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "clip_55": {
+      "original": 0.0,
+      "revised": 0.0
+    },
+    "clip_125": {
+      "original": 0.0,
+      "revised": 0.0
+    }
+  },
+  "axial_skin_mesh_deflection_mm": 0.035,
+  "axial_skin_samples_mm": [
+    {
+      "angle_deg": 0,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19947,
+      "front_wall_axial_mm": 2.21218,
+      "original_first_material_y_mm": -36.18728
+    },
+    {
+      "angle_deg": 0,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.89718,
+      "front_wall_axial_mm": 2.25708,
+      "original_first_material_y_mm": -35.8401
+    },
+    {
+      "angle_deg": 0,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -34.18586,
+      "front_wall_axial_mm": 1.98604,
+      "original_first_material_y_mm": -34.39981
+    },
+    {
+      "angle_deg": 0,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -31.31359,
+      "front_wall_axial_mm": 1.63798,
+      "original_first_material_y_mm": -31.87561
+    },
+    {
+      "angle_deg": 0,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -28.78267,
+      "front_wall_axial_mm": 1.79025,
+      "original_first_material_y_mm": -29.19242
+    },
+    {
+      "angle_deg": 0,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -27.3543,
+      "front_wall_axial_mm": 4.13606,
+      "original_first_material_y_mm": -27.48404
+    },
+    {
+      "angle_deg": 0,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -25.86226,
+      "front_wall_axial_mm": 4.36703,
+      "original_first_material_y_mm": -25.85459
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19486,
+      "front_wall_axial_mm": 2.21317,
+      "original_first_material_y_mm": -36.18136
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.77176,
+      "front_wall_axial_mm": 2.26542,
+      "original_first_material_y_mm": -35.70634
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -33.53896,
+      "front_wall_axial_mm": 1.91351,
+      "original_first_material_y_mm": -33.82545
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -29.93955,
+      "front_wall_axial_mm": 1.49594,
+      "original_first_material_y_mm": -30.68565
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -27.02204,
+      "front_wall_axial_mm": 1.74525,
+      "original_first_material_y_mm": -27.47551
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -25.37463,
+      "front_wall_axial_mm": 4.43806,
+      "original_first_material_y_mm": -25.52617
+    },
+    {
+      "angle_deg": 15,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -23.71741,
+      "front_wall_axial_mm": 4.79865,
+      "original_first_material_y_mm": -23.71711
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19325,
+      "front_wall_axial_mm": 2.21639,
+      "original_first_material_y_mm": -36.17661
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.65948,
+      "front_wall_axial_mm": 2.27755,
+      "original_first_material_y_mm": -35.58193
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -32.92254,
+      "front_wall_axial_mm": 1.85779,
+      "original_first_material_y_mm": -33.26475
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -28.64606,
+      "front_wall_axial_mm": 1.56117,
+      "original_first_material_y_mm": -29.51229
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -25.23036,
+      "front_wall_axial_mm": 1.66918,
+      "original_first_material_y_mm": -25.76465
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -23.40561,
+      "front_wall_axial_mm": 4.89052,
+      "original_first_material_y_mm": -23.56173
+    },
+    {
+      "angle_deg": 30,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -21.54633,
+      "front_wall_axial_mm": 5.43237,
+      "original_first_material_y_mm": -21.53535
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19529,
+      "front_wall_axial_mm": 2.2236,
+      "original_first_material_y_mm": -36.17155
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.57779,
+      "front_wall_axial_mm": 2.31217,
+      "original_first_material_y_mm": -35.46563
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -32.4092,
+      "front_wall_axial_mm": 1.84534,
+      "original_first_material_y_mm": -32.76386
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -27.46837,
+      "front_wall_axial_mm": 1.62678,
+      "original_first_material_y_mm": -28.45015
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -23.59711,
+      "front_wall_axial_mm": 1.61465,
+      "original_first_material_y_mm": -24.19048
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -21.57323,
+      "front_wall_axial_mm": 5.41992,
+      "original_first_material_y_mm": -21.72933
+    },
+    {
+      "angle_deg": 45,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -19.49261,
+      "front_wall_axial_mm": 6.27679,
+      "original_first_material_y_mm": -19.48426
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19563,
+      "front_wall_axial_mm": 2.22715,
+      "original_first_material_y_mm": -36.16848
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.4859,
+      "front_wall_axial_mm": 2.31275,
+      "original_first_material_y_mm": -35.37315
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -31.9176,
+      "front_wall_axial_mm": 1.76058,
+      "original_first_material_y_mm": -32.35702
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -26.4845,
+      "front_wall_axial_mm": 1.59079,
+      "original_first_material_y_mm": -27.58973
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -22.26395,
+      "front_wall_axial_mm": 1.57079,
+      "original_first_material_y_mm": -22.9022
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -20.04208,
+      "front_wall_axial_mm": 5.97627,
+      "original_first_material_y_mm": -20.2077
+    },
+    {
+      "angle_deg": 60,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -17.74865,
+      "front_wall_axial_mm": 7.22536,
+      "original_first_material_y_mm": -17.73237
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19449,
+      "front_wall_axial_mm": 2.22916,
+      "original_first_material_y_mm": -36.16541
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.43362,
+      "front_wall_axial_mm": 2.31969,
+      "original_first_material_y_mm": -35.31392
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -31.62606,
+      "front_wall_axial_mm": 1.74177,
+      "original_first_material_y_mm": -32.0843
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -25.85642,
+      "front_wall_axial_mm": 1.59829,
+      "original_first_material_y_mm": -27.01191
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -21.3806,
+      "front_wall_axial_mm": 1.56064,
+      "original_first_material_y_mm": -22.05025
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -19.02108,
+      "front_wall_axial_mm": 6.46909,
+      "original_first_material_y_mm": -19.18688
+    },
+    {
+      "angle_deg": 75,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -16.57495,
+      "front_wall_axial_mm": 8.18896,
+      "original_first_material_y_mm": -16.57321
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19407,
+      "front_wall_axial_mm": 2.22915,
+      "original_first_material_y_mm": -36.16492
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.43054,
+      "front_wall_axial_mm": 2.33977,
+      "original_first_material_y_mm": -35.29078
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -31.57651,
+      "front_wall_axial_mm": 1.77605,
+      "original_first_material_y_mm": -32.00046
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -25.65401,
+      "front_wall_axial_mm": 1.64217,
+      "original_first_material_y_mm": -26.8068
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -21.06857,
+      "front_wall_axial_mm": 1.56261,
+      "original_first_material_y_mm": -21.7481
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -18.66807,
+      "front_wall_axial_mm": 6.67774,
+      "original_first_material_y_mm": -18.82728
+    },
+    {
+      "angle_deg": 90,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -16.11932,
+      "front_wall_axial_mm": 8.66432,
+      "original_first_material_y_mm": -16.10722
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19425,
+      "front_wall_axial_mm": 2.22846,
+      "original_first_material_y_mm": -36.16585
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.43362,
+      "front_wall_axial_mm": 2.3196,
+      "original_first_material_y_mm": -35.31402
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -31.62606,
+      "front_wall_axial_mm": 1.73545,
+      "original_first_material_y_mm": -32.09062
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -25.85675,
+      "front_wall_axial_mm": 1.59862,
+      "original_first_material_y_mm": -27.00773
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -21.37854,
+      "front_wall_axial_mm": 1.56691,
+      "original_first_material_y_mm": -22.04388
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -19.0254,
+      "front_wall_axial_mm": 6.47341,
+      "original_first_material_y_mm": -19.19201
+    },
+    {
+      "angle_deg": 105,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -16.5751,
+      "front_wall_axial_mm": 8.18911,
+      "original_first_material_y_mm": -16.57344
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19484,
+      "front_wall_axial_mm": 2.22705,
+      "original_first_material_y_mm": -36.16795
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.4859,
+      "front_wall_axial_mm": 2.31471,
+      "original_first_material_y_mm": -35.37119
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -31.9176,
+      "front_wall_axial_mm": 1.76742,
+      "original_first_material_y_mm": -32.35018
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -26.48376,
+      "front_wall_axial_mm": 1.59005,
+      "original_first_material_y_mm": -27.5845
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -22.26428,
+      "front_wall_axial_mm": 1.57392,
+      "original_first_material_y_mm": -22.89517
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -20.04666,
+      "front_wall_axial_mm": 5.98086,
+      "original_first_material_y_mm": -20.20933
+    },
+    {
+      "angle_deg": 120,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -17.74626,
+      "front_wall_axial_mm": 7.22298,
+      "original_first_material_y_mm": -17.73253
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19529,
+      "front_wall_axial_mm": 2.22299,
+      "original_first_material_y_mm": -36.17195
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.57779,
+      "front_wall_axial_mm": 2.31158,
+      "original_first_material_y_mm": -35.46622
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -32.4092,
+      "front_wall_axial_mm": 1.84281,
+      "original_first_material_y_mm": -32.76638
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -27.46966,
+      "front_wall_axial_mm": 1.62807,
+      "original_first_material_y_mm": -28.45371
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -23.6004,
+      "front_wall_axial_mm": 1.60863,
+      "original_first_material_y_mm": -24.1837
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -21.57196,
+      "front_wall_axial_mm": 5.41866,
+      "original_first_material_y_mm": -21.72601
+    },
+    {
+      "angle_deg": 135,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -19.49231,
+      "front_wall_axial_mm": 6.27648,
+      "original_first_material_y_mm": -19.48347
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19324,
+      "front_wall_axial_mm": 2.21735,
+      "original_first_material_y_mm": -36.17627
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.66006,
+      "front_wall_axial_mm": 2.28045,
+      "original_first_material_y_mm": -35.57961
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -32.92369,
+      "front_wall_axial_mm": 1.85573,
+      "original_first_material_y_mm": -33.26796
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -28.6467,
+      "front_wall_axial_mm": 1.59063,
+      "original_first_material_y_mm": -29.51757
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -25.23444,
+      "front_wall_axial_mm": 1.67425,
+      "original_first_material_y_mm": -25.75838
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -23.40826,
+      "front_wall_axial_mm": 4.89315,
+      "original_first_material_y_mm": -23.55755
+    },
+    {
+      "angle_deg": 150,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -21.54967,
+      "front_wall_axial_mm": 5.43687,
+      "original_first_material_y_mm": -21.53882
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19484,
+      "front_wall_axial_mm": 2.21286,
+      "original_first_material_y_mm": -36.18178
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.77237,
+      "front_wall_axial_mm": 2.26255,
+      "original_first_material_y_mm": -35.70982
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -33.53894,
+      "front_wall_axial_mm": 1.91405,
+      "original_first_material_y_mm": -33.82489
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -29.94163,
+      "front_wall_axial_mm": 1.54908,
+      "original_first_material_y_mm": -30.67187
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -27.01296,
+      "front_wall_axial_mm": 1.74731,
+      "original_first_material_y_mm": -27.46202
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -25.37149,
+      "front_wall_axial_mm": 4.43456,
+      "original_first_material_y_mm": -25.52481
+    },
+    {
+      "angle_deg": 165,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -23.72805,
+      "front_wall_axial_mm": 4.81116,
+      "original_first_material_y_mm": -23.71647
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19796,
+      "front_wall_axial_mm": 2.21086,
+      "original_first_material_y_mm": -36.18671
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.89728,
+      "front_wall_axial_mm": 2.25759,
+      "original_first_material_y_mm": -35.83969
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -34.19023,
+      "front_wall_axial_mm": 1.98903,
+      "original_first_material_y_mm": -34.4012
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -31.27774,
+      "front_wall_axial_mm": 1.61609,
+      "original_first_material_y_mm": -31.86524
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -28.78464,
+      "front_wall_axial_mm": 1.79789,
+      "original_first_material_y_mm": -29.18069
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -27.33228,
+      "front_wall_axial_mm": 4.06585,
+      "original_first_material_y_mm": -27.47895
+    },
+    {
+      "angle_deg": 180,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -25.85984,
+      "front_wall_axial_mm": 4.34418,
+      "original_first_material_y_mm": -25.85185
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19798,
+      "front_wall_axial_mm": 2.20611,
+      "original_first_material_y_mm": -36.19179
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -35.99784,
+      "front_wall_axial_mm": 2.23771,
+      "original_first_material_y_mm": -35.96014
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -34.763,
+      "front_wall_axial_mm": 2.03045,
+      "original_first_material_y_mm": -34.93254
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -32.51504,
+      "front_wall_axial_mm": 1.71872,
+      "original_first_material_y_mm": -32.99679
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -30.48057,
+      "front_wall_axial_mm": 1.88838,
+      "original_first_material_y_mm": -30.79673
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -29.15309,
+      "front_wall_axial_mm": 3.79692,
+      "original_first_material_y_mm": -29.30259
+    },
+    {
+      "angle_deg": 195,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -27.82678,
+      "front_wall_axial_mm": 3.98126,
+      "original_first_material_y_mm": -27.82243
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19958,
+      "front_wall_axial_mm": 2.20271,
+      "original_first_material_y_mm": -36.19664
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.09599,
+      "front_wall_axial_mm": 2.22038,
+      "original_first_material_y_mm": -36.07243
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -35.2952,
+      "front_wall_axial_mm": 2.07885,
+      "original_first_material_y_mm": -35.41724
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -33.61826,
+      "front_wall_axial_mm": 1.83353,
+      "original_first_material_y_mm": -33.98846
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -31.95968,
+      "front_wall_axial_mm": 6.95968,
+      "original_first_material_y_mm": -32.225
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -30.75432,
+      "front_wall_axial_mm": 5.75432,
+      "original_first_material_y_mm": -30.904
+    },
+    {
+      "angle_deg": 210,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -29.54579,
+      "front_wall_axial_mm": 3.68799,
+      "original_first_material_y_mm": -29.54439
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.19956,
+      "original_first_material_y_mm": -36.20053
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.19076,
+      "front_wall_axial_mm": 2.22075,
+      "original_first_material_y_mm": -36.16749
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -35.74498,
+      "front_wall_axial_mm": 2.12649,
+      "original_first_material_y_mm": -35.82133
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -34.55383,
+      "front_wall_axial_mm": 1.94416,
+      "original_first_material_y_mm": -34.80143
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -33.16624,
+      "front_wall_axial_mm": 1.97767,
+      "original_first_material_y_mm": -33.3995
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -32.07192,
+      "front_wall_axial_mm": 3.39081,
+      "original_first_material_y_mm": -32.21605
+    },
+    {
+      "angle_deg": 225,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -30.94205,
+      "front_wall_axial_mm": 3.51252,
+      "original_first_material_y_mm": -30.94091
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 6.01,
+      "original_first_material_y_mm": -36.20344
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.19995,
+      "front_wall_axial_mm": 7.39995,
+      "original_first_material_y_mm": -36.23646
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -36.12845,
+      "front_wall_axial_mm": 7.32845,
+      "original_first_material_y_mm": -36.11798
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -35.22214,
+      "front_wall_axial_mm": 6.42214,
+      "original_first_material_y_mm": -35.41613
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -34.06854,
+      "front_wall_axial_mm": 5.26854,
+      "original_first_material_y_mm": -34.27189
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -33.02154,
+      "front_wall_axial_mm": 3.23456,
+      "original_first_material_y_mm": -33.18752
+    },
+    {
+      "angle_deg": 240,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -31.96906,
+      "front_wall_axial_mm": 3.37515,
+      "original_first_material_y_mm": -31.97278
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.19494,
+      "original_first_material_y_mm": -36.20507
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.11951,
+      "original_first_material_y_mm": -36.28074
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -36.19813,
+      "front_wall_axial_mm": 2.09453,
+      "original_first_material_y_mm": -36.30324
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -35.70459,
+      "front_wall_axial_mm": 2.11019,
+      "original_first_material_y_mm": -35.79743
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -34.62762,
+      "front_wall_axial_mm": 2.0197,
+      "original_first_material_y_mm": -34.80766
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -33.62366,
+      "front_wall_axial_mm": 3.19307,
+      "original_first_material_y_mm": -33.78323
+    },
+    {
+      "angle_deg": 255,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -32.60645,
+      "front_wall_axial_mm": 3.30989,
+      "original_first_material_y_mm": -32.60186
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.19419,
+      "original_first_material_y_mm": -36.20576
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.10482,
+      "original_first_material_y_mm": -36.29505
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.03435,
+      "original_first_material_y_mm": -36.36582
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -35.88392,
+      "front_wall_axial_mm": 2.16188,
+      "original_first_material_y_mm": -35.92256
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -34.8299,
+      "front_wall_axial_mm": 2.04168,
+      "original_first_material_y_mm": -34.98857
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -33.82355,
+      "front_wall_axial_mm": 3.16584,
+      "original_first_material_y_mm": -33.98493
+    },
+    {
+      "angle_deg": 270,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -32.82039,
+      "front_wall_axial_mm": 3.30296,
+      "original_first_material_y_mm": -32.81427
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.19463,
+      "original_first_material_y_mm": -36.20504
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.11943,
+      "original_first_material_y_mm": -36.28013
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -36.19625,
+      "front_wall_axial_mm": 2.09267,
+      "original_first_material_y_mm": -36.30374
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -35.70459,
+      "front_wall_axial_mm": 2.10842,
+      "original_first_material_y_mm": -35.79345
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -34.62821,
+      "front_wall_axial_mm": 2.02181,
+      "original_first_material_y_mm": -34.80621
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -33.6238,
+      "front_wall_axial_mm": 3.17889,
+      "original_first_material_y_mm": -33.78499
+    },
+    {
+      "angle_deg": 285,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -32.606,
+      "front_wall_axial_mm": 3.30189,
+      "original_first_material_y_mm": -32.60381
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 6.01,
+      "original_first_material_y_mm": -36.20337
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 7.4,
+      "original_first_material_y_mm": -36.2386
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -36.1267,
+      "front_wall_axial_mm": 7.3267,
+      "original_first_material_y_mm": -36.11817
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -35.22147,
+      "front_wall_axial_mm": 6.42147,
+      "original_first_material_y_mm": -35.41779
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -34.07419,
+      "front_wall_axial_mm": 5.27419,
+      "original_first_material_y_mm": -34.27291
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -33.02615,
+      "front_wall_axial_mm": 3.23911,
+      "original_first_material_y_mm": -33.18953
+    },
+    {
+      "angle_deg": 300,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -31.97401,
+      "front_wall_axial_mm": 3.38499,
+      "original_first_material_y_mm": -31.96936
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.2,
+      "front_wall_axial_mm": 2.19954,
+      "original_first_material_y_mm": -36.20027
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.19076,
+      "front_wall_axial_mm": 2.22022,
+      "original_first_material_y_mm": -36.16576
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -35.74498,
+      "front_wall_axial_mm": 2.12694,
+      "original_first_material_y_mm": -35.81839
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -34.55377,
+      "front_wall_axial_mm": 1.95067,
+      "original_first_material_y_mm": -34.81135
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -33.16583,
+      "front_wall_axial_mm": 1.97408,
+      "original_first_material_y_mm": -33.40152
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -32.07172,
+      "front_wall_axial_mm": 3.38655,
+      "original_first_material_y_mm": -32.21839
+    },
+    {
+      "angle_deg": 315,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -30.93941,
+      "front_wall_axial_mm": 3.50768,
+      "original_first_material_y_mm": -30.93571
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19956,
+      "front_wall_axial_mm": 2.20279,
+      "original_first_material_y_mm": -36.19682
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.09708,
+      "front_wall_axial_mm": 2.22194,
+      "original_first_material_y_mm": -36.07644
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -35.28723,
+      "front_wall_axial_mm": 2.07337,
+      "original_first_material_y_mm": -35.41982
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -33.61826,
+      "front_wall_axial_mm": 1.83536,
+      "original_first_material_y_mm": -33.98559
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -31.95968,
+      "front_wall_axial_mm": 6.95968,
+      "original_first_material_y_mm": -32.21837
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -30.75137,
+      "front_wall_axial_mm": 5.75137,
+      "original_first_material_y_mm": -30.89729
+    },
+    {
+      "angle_deg": 330,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -29.54644,
+      "front_wall_axial_mm": 3.68768,
+      "original_first_material_y_mm": -29.54628
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 33.6,
+      "first_material_y_mm": -36.19081,
+      "front_wall_axial_mm": 2.19857,
+      "original_first_material_y_mm": -36.19223
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 34.5,
+      "first_material_y_mm": -36.0027,
+      "front_wall_axial_mm": 2.24426,
+      "original_first_material_y_mm": -35.95761
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 35.5,
+      "first_material_y_mm": -34.76299,
+      "front_wall_axial_mm": 2.02182,
+      "original_first_material_y_mm": -34.93187
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 36.5,
+      "first_material_y_mm": -32.50937,
+      "front_wall_axial_mm": 1.71773,
+      "original_first_material_y_mm": -32.98258
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 37.5,
+      "first_material_y_mm": -30.47777,
+      "front_wall_axial_mm": 1.87724,
+      "original_first_material_y_mm": -30.79591
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 38.5,
+      "first_material_y_mm": -29.15717,
+      "front_wall_axial_mm": 3.78456,
+      "original_first_material_y_mm": -29.30509
+    },
+    {
+      "angle_deg": 345,
+      "radius_mm": 39.5,
+      "first_material_y_mm": -27.82648,
+      "front_wall_axial_mm": 3.985,
+      "original_first_material_y_mm": -27.8151
+    }
+  ],
+  "limits": [
+    "All dimensions are model references, not hardware measurements.",
+    "Motion, fit and skin are discretely sampled. No real FPC bend, connector, screw thread, screwdriver handle, pad compression or print fit is represented.",
+    "The assembly fixture retains the lower shell front section and checks the two frame seats. Upper-shell contact is checked in the complete assembly."
+  ],
+  "saved_model_reopen": {
+    "objects": 148,
+    "unrelated_shapes_and_placements_compared": 98,
+    "differences": []
+  }
+}

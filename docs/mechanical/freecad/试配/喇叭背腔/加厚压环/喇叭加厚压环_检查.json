@@ -1,0 +1,68 @@
+{
+  "source_sha256": "229864c6d7532192221b7beb30c036d21cd9c16b6640eb518e07c5fc8b983553",
+  "lip_depth_mm": 1.5,
+  "pad_uncompressed_mm": 0.5,
+  "trial_gap_mm": 2.0,
+  "ring_body_mm": 1.9,
+  "total_depth_mm": 3.4,
+  "recessed_speaker_front_proxy_y_mm": 32.7,
+  "pressure_band_nominal_diameters_mm": [
+    37,
+    40
+  ],
+  "assembly_overlap_mm3": {
+    "SpeakerBackCup": 0.0,
+    "SpeakerRingScrew1": 0.0,
+    "SpeakerRingScrew2": 0.0,
+    "SpeakerRingDriver1": 0.0,
+    "SpeakerRingDriver2": 0.0,
+    "NutSpeakerRing1": 0.0,
+    "NutSpeakerRing2": 0.0,
+    "UpperLeft": 0.0,
+    "UpperRight": 0.0,
+    "recessed_speaker_proxy": 0.0,
+    "nominal_pad": 0.0,
+    "nominal_pad_vs_cup": 0.0
+  },
+  "stl": {
+    "closed": true,
+    "nonmanifold": false,
+    "components": 1,
+    "facets": 2818,
+    "bbox_mm": [
+      54.79949,
+      43.63331,
+      3.4
+    ],
+    "z_min_mm": 0.0,
+    "volume_mm3": 1173.42419,
+    "discarded_stl_sliver_facets": 0,
+    "readback_volume_delta_mm3": 0.0
+  },
+  "scope": "Approximate 2 mm face gap from the physical trial. Verify seating and axial play with the actual hard flange and pad.",
+  "offline_slice_without_support": {
+    "printer": "A1",
+    "nozzle_mm": 0.4,
+    "layer_mm": 0.2,
+    "material": "Generic PLA",
+    "support_enabled": false,
+    "estimated_seconds": 280,
+    "estimated_grams": 1.42,
+    "bridge_feature_blocks": 2,
+    "floating_vertical_shell_feature_blocks": 4,
+    "stl_sha256": "99b6dc7861a854f006a249d503a16c1cd19b5edca77d7b58e2328adab4d70906",
+    "sent_to_printer": false
+  },
+  "offline_slice_recommended": {
+    "printer": "A1",
+    "nozzle_mm": 0.4,
+    "layer_mm": 0.2,
+    "material": "Generic PLA",
+    "automatic_tree_support": true,
+    "estimated_seconds": 279,
+    "estimated_grams": 1.43,
+    "bridge_feature_blocks": 2,
+    "floating_vertical_shell_feature_blocks": 4,
+    "sent_to_printer": false
+  }
+}

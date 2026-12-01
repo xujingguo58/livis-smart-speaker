@@ -1,0 +1,127 @@
+"""Thicken the deep shoulder on the back and add radial support-removal access."""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import runpy
+import shutil
+import tempfile
+
+import FreeCAD as App
+import Part
+
+V = App.Vector
+SOURCE = 'Livis_95mm_屏框试配整机.FCStd'
+SOURCE_SHA = 'f1003c486691bbc40ee9ac1de138ad7548d3dec4d3c39b197c9053bb73ef17f8'
+MODEL = 'Livis_95mm_屏框补厚与清理口试配.FCStd'
+STL = 'Livis_屏框补厚与清理口_正面朝下.stl'
+REPORT = '屏框补厚与清理口_检查.json'
+PORT_WIDTH = 2.5
+PORT_HEIGHT = 1.45
+PORTS = (('Clip1', 36.2, 55, -31.5), ('Clip2', 36.2, 125, -31.5),
+         ('Frame1', 36.8, 35, -27.4), ('Frame2', 36.8, 145, -27.4))
+
+
+def fade(n):
+    t = min(1, max(0, n))
+    return t*t*(3-2*t)
+
+
+def reinforcement(g):
+    outer_y = g['outer_y']
+
+    def inner_y(r, a):
+        # Positive Z is the deep side of the bezel. Radial tapers leave the
+        # screen seating area and the exact spherical rim alone.
+        radial_weight = fade((r-33.25)/.8) * fade((39.25-r)/.75)
+        upper_weight = fade((math.sin(a)-.15)/.38)
+        return outer_y(r, a) + 1.43 + 5.35*radial_weight*upper_weight
+
+    annulus = g['swept_shell'](g['SKIN_RADII'], lambda r, a: outer_y(r, a) + .7, inner_y)
+    wedge = Part.makeBox(90, 54, 49, V(-45, -52, 48))
+    return annulus.common(wedge)
+
+
+def window(radius, angle, center_y, width, height):
+    z = 47
+    tool = Part.makeBox(44.0 - radius, height, width, V(radius, center_y-height/2, z-width/2))
+    tool.rotate(V(0, 0, z), V(0, 1, 0), angle)
+    return tool
+
+
+def revise(original, g):
+    reinforced = g['one_solid']('Reinforced frame', original.fuse(reinforcement(g), 1e-5))
+    if reinforced.Volume <= original.Volume + 100:
+        raise RuntimeError('The new backing did not fuse with the bezel.')
+    cutters = [window(r+.8, a, y, PORT_WIDTH, PORT_HEIGHT) for _,r,a,y in PORTS]
+    return g['one_solid']('Frame with access windows', reinforced.cut(cutters)), reinforced
+
+
+def main(macro):
+    here = macro.parent
+    source = here.parent / SOURCE
+    if hashlib.sha256(source.read_bytes()).hexdigest() != SOURCE_SHA:
+        raise RuntimeError('Unexpected source assembly.')
+    g = runpy.run_path(str(here.parent/'Livis_屏框试配_生成.FCMacro'))
+    out = Path(os.environ.get('LIVIS_THICK_BEZEL_OUTPUT', str(here))).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    for name in (MODEL, STL, REPORT):
+        if (out/name).exists():
+            raise FileExistsError(out/name)
+    previous = App.ActiveDocument.Name if App.ActiveDocument else None
+    with tempfile.TemporaryDirectory(prefix='.build_', dir=out) as tmp:
+        work = Path(tmp)
+        source_copy = work/'Livis_Thick_Bezel_Source.FCStd'
+        shutil.copyfile(source, source_copy)
+        doc = App.openDocument(str(source_copy))
+        try:
+            original = doc.ScreenFrame.Shape
+            frame, reinforced = revise(original, g)
+            meshes = g['export_stl'](frame, 90, work/STL)
+            checks = {}
+            for n in ('LowerShell','UpperLeft','UpperRight','ScreenEnvelope','ScreenActive',
+                      'FPCEnvelope','ScreenRetainer','ClipScrew1','ClipScrew2','FrameScrew1','FrameScrew2',
+                      'NutScreenClip1','NutScreenClip2','NutFrame1','NutFrame2','FrameDriverPath1',
+                      'FrameDriverPath2','ScreenClipDriver1','ScreenClipDriver2'):
+                checks[n] = g['overlap'](frame, doc.getObject(n).Shape)
+            if any(v > .001 for v in checks.values()):
+                raise RuntimeError(f'Installed overlaps: {checks}')
+            access = {}
+            for name,r,a,y in PORTS:
+                probe = window(r+.92, a, y, 2.1, 1.15)
+                access[name] = {'prior_obstruction_mm3':g['overlap'](original,probe),
+                                'final_obstruction_mm3':g['overlap'](frame,probe)}
+            if any(entry['final_obstruction_mm3'] > .001 for entry in access.values()):
+                raise RuntimeError(f'Access probe obstructed: {access}')
+            nut_motion = {}
+            for name, radius, angle, _ in PORTS:
+                clip = name.startswith('Clip')
+                sweep = g['nut_channel'](radius, angle, -32.15 if clip else -28.05,
+                                         1.6, 4.0, 30 if clip else 0)
+                nut_motion[name] = g['overlap'](frame, sweep)
+            if any(v > .001 for v in nut_motion.values()):
+                raise RuntimeError(f'Nut insertion obstructed: {nut_motion}')
+            doc.ScreenFrame.Shape = frame
+            doc.ScreenFrame.Label = '04 屏框｜长边补厚，四处清理口，Ø53 试配'
+            doc.Label = 'Livis 95 mm｜屏框补厚与清理口试配'
+            doc.recompute()
+            doc.saveAs(str(work/MODEL))
+            report = {'source_sha256':SOURCE_SHA,'solid':g['solid_check'](frame),'mesh':meshes,
+                      'added_backing_mm3':round(reinforced.Volume-original.Volume,3),
+                      'installed_overlap_mm3':checks,'nut_feed_overlap_mm3':nut_motion,
+                      'access':{'opening_mm':[PORT_WIDTH,PORT_HEIGHT],'probe_mm':[2.1,1.15],
+                                'continuous_radial_probe':access},
+                      'scope':'打印件用外侧开口清支撑，内侧按原工序放螺母。保留原装配几何和 Ø53 试配开口。'}
+            (work/REPORT).write_text(json.dumps(report,indent=2,ensure_ascii=False)+'\n')
+            for n in (MODEL, STL, REPORT):
+                os.link(work/n,out/n)
+            print(report)
+        finally:
+            App.closeDocument(doc.Name)
+            if previous and previous in App.listDocuments():
+                App.setActiveDocument(previous)
+
+
+if __name__ == '__main__':
+    main(Path(globals().get('__file__') or os.environ['LIVIS_THICK_BEZEL_MACRO']).resolve())
