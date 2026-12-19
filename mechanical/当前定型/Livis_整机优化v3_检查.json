@@ -1,0 +1,700 @@
+{
+  "version": "V3.5",
+  "sources": {
+    "latest": {
+      "path": "/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad/Livis_95mm_最新整机.FCStd",
+      "sha256": "955a1ebb2ec5e78d5df6b1c587f4e2adf71bfc0b2854cf2fe00fec209a437bcd"
+    },
+    "screen_frame_pre": {
+      "path": "/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad/屏框试配/Livis_95mm_屏框试配整机.FCStd",
+      "sha256": "f1003c486691bbc40ee9ac1de138ad7548d3dec4d3c39b197c9053bb73ef17f8"
+    }
+  },
+  "model": "/Users/xujingguo/workspace/01code/speaker/docs/mechanical/freecad/整机优化_v3/Livis_95mm_整机优化v3.FCStd",
+  "date": "2026-12-19 21:44:46",
+  "screen_datasheet_used": "实物 ~Ø66 mm 圆屏（参考图 HL021BWV9153AGT 为裸玻璃 Ø59.90）",
+  "changes_summary": {
+    "magnet_mount": "沿用 帽磁吸_v2（光滑 NURBS 48面，四象限 Ø10×4×4对，端面间距 1.00 mm，前侧双锥支点）",
+    "upper_shells": "顶部 4 处螺丝井扩宽为 Ø6.20~10.0 mm 喇叭口（保留 2.80 mm 螺钉承压台）；内腔两侧保留与屏框配合的 -Z 垂直榫叉",
+    "screen_frame": "恢复纯 Ø66.3 mm 敞口屏幕腔 + 腔外 12 点隐藏式顶舌插槽（Z_min=80.25）+ 上沿防晃双榫头",
+    "screen_retainer": "加长 12 点插舌 (+1.35 mm) + 三点弹性压指 + 底部 M2×6 直接夹紧",
+    "lower_shell": "9 处实测 A 档 4.75×2.25 mm 螺母槽（实心底托不掉球肚）；PCB1/2/3 加粗至 Ø8.6 mm 并下沉至 Z=7.30；外球面 4 处凸包修平至 R47.50；手部改一体实心轴套 Ø11.6 + ±39°..±100° 上下扇形限位",
+    "speaker_cup": "2 处 30° 旋转槽保 0.85 mm 内壁，滑道 5.05 mm + 45° 敞口",
+    "manual_arms": "手球内芯扩大至 Ø22.0 mm，摆臂加粗至 Ø5.6 mm，外侧 A 档 4.75 mm 防松螺母槽",
+    "manual_latches": "Ø6.4 mm 圆形底座 + 2.5 mm 厚 + 2.8 mm 宽实心尾翼 + 封闭式 1.6×1.6×0.85 mm 定位键坑",
+    "desktop_tilt_cradle": "独立 12° 仰角超薄托座 Ø62.0×10.03 mm，后侧 18 mm Type-C 出线豁口，免支撑"
+  },
+  "shapes": {
+    "LowerShell": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 320,
+      "volume_mm3": 26192.68
+    },
+    "UpperLeft": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 65,
+      "volume_mm3": 9278.74
+    },
+    "UpperRight": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 71,
+      "volume_mm3": 9282.19
+    },
+    "ScreenFrame": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 295,
+      "volume_mm3": 9867.2
+    },
+    "ScreenRetainer": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 50,
+      "volume_mm3": 1827.12
+    },
+    "SpeakerBackCup": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 111,
+      "volume_mm3": 10175.68
+    },
+    "HatReference": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 48,
+      "volume_mm3": 25586.43
+    },
+    "ManualArmLeft": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 30,
+      "volume_mm3": 5968.79
+    },
+    "ManualArmRight": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 30,
+      "volume_mm3": 5968.79
+    },
+    "ManualLatchLeft": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 12,
+      "volume_mm3": 84.6
+    },
+    "ManualLatchRight": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 12,
+      "volume_mm3": 84.6
+    },
+    "DesktopTiltCradle": {
+      "valid": true,
+      "solids": 1,
+      "closed": true,
+      "faces": 8,
+      "volume_mm3": 15594.65
+    }
+  },
+  "screen_and_bezel_lock_checks": {
+    "sf_exterior_bbox_delta_mm": {
+      "XMin": 0.0,
+      "XMax": 0.0,
+      "YMin": 0.0,
+      "ZMin": 0.0,
+      "ZMax": 0.0
+    },
+    "sf_vs_hl_screen_mm3": 0.0,
+    "sf_vs_hl_active_mm3": 0.0,
+    "sf_vs_hl_fpc_mm3": 0.0,
+    "sr_vs_hl_fpc_mm3": 0.0,
+    "sr_vs_sf_mm3": 0.0,
+    "sr_vs_hl_screen_spring_preload_mm3": 7.9885,
+    "upper_drop_clearance_mm3": {
+      "0.5": 0.0,
+      "1.5": 0.0,
+      "3.0": 0.0,
+      "6.0": 0.0,
+      "10.0": 0.0
+    },
+    "bezel_pitch_lock_mm3": {
+      "-0.50deg": 1.2506,
+      "+0.50deg": 1.4503
+    }
+  },
+  "desktop_tilt_cradle_checks": {
+    "tilt_deg": 12.0,
+    "outer_d_mm": 62.0,
+    "height_mm": 22.8,
+    "vs_tilted_lower_mm3": 0.0,
+    "vs_tilted_usb_plug_mm3": 0.0,
+    "usb_plug_clearance_mm": 2.0
+  },
+  "nut_and_screw_checks": {
+    "NutShell1": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutShell2": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutShell3": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutShell4": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutPCB1": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutPCB2": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutPCB3": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutSpeakerMount1": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutSpeakerMount2": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutFrame1": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutFrame2": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutScreenClip1": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutScreenClip2": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutSpeakerRing1": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    },
+    "NutSpeakerRing2": {
+      "seated_nut_overlap_mm3": 0.0,
+      "screw_overlap_mm3": 0.0
+    }
+  },
+  "swept_nut_insertion_checks": {
+    "NutShell1": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutShell2": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutShell3": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutShell4": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutPCB1": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutPCB2": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutPCB3": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutSpeakerMount1": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutSpeakerMount2": {
+      "af_mm": 4.75,
+      "chute_w_mm": 4.75,
+      "rot_deg": 0.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutFrame1": {
+      "af_mm": 4.5,
+      "chute_w_mm": 5.05,
+      "rot_deg": 30.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutFrame2": {
+      "af_mm": 4.5,
+      "chute_w_mm": 5.05,
+      "rot_deg": 30.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutScreenClip1": {
+      "af_mm": 4.5,
+      "chute_w_mm": 5.05,
+      "rot_deg": 30.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutScreenClip2": {
+      "af_mm": 4.5,
+      "chute_w_mm": 5.05,
+      "rot_deg": 30.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutSpeakerRing1": {
+      "af_mm": 4.5,
+      "chute_w_mm": 5.05,
+      "rot_deg": 30.0,
+      "max_sweep_overlap_mm3": 0.0
+    },
+    "NutSpeakerRing2": {
+      "af_mm": 4.5,
+      "chute_w_mm": 5.05,
+      "rot_deg": 30.0,
+      "max_sweep_overlap_mm3": 0.0
+    }
+  },
+  "upper_screw_well_checks": {
+    "ShellScrew1": {
+      "well_4.6mm_overlap_mm3": 0.0
+    },
+    "ShellScrew3": {
+      "well_4.6mm_overlap_mm3": 0.0
+    },
+    "ShellScrew2": {
+      "well_4.6mm_overlap_mm3": 0.0
+    },
+    "ShellScrew4": {
+      "well_4.6mm_overlap_mm3": 0.0
+    }
+  },
+  "manual_hand_checks": {
+    "Left": {
+      "bore_6.70mm_overlap_mm3": 0.0,
+      "rotation_clearance": {
+        "0deg": {
+          "arm_vs_lower_mm3": 0.0,
+          "arm_vs_sf_mm3": 0.0,
+          "latch_vs_lower_mm3": 0.0,
+          "z_min_mm": 7.5
+        },
+        "15deg": {
+          "arm_vs_lower_mm3": 0.0,
+          "arm_vs_sf_mm3": 0.0,
+          "latch_vs_lower_mm3": 0.0,
+          "z_min_mm": 9.18
+        },
+        "30deg": {
+          "arm_vs_lower_mm3": 0.0,
+          "arm_vs_sf_mm3": 0.0,
+          "latch_vs_lower_mm3": 0.0,
+          "z_min_mm": 11.25
+        }
+      },
+      "stop_engagement_mm3": {
+        "-5deg": 0.2127,
+        "+35deg": 0.2127
+      },
+      "locknut_sweep_max_mm3": 0.0
+    },
+    "Right": {
+      "bore_6.70mm_overlap_mm3": 0.0,
+      "rotation_clearance": {
+        "0deg": {
+          "arm_vs_lower_mm3": 0.0,
+          "arm_vs_sf_mm3": 0.0,
+          "latch_vs_lower_mm3": 0.0,
+          "z_min_mm": 7.5
+        },
+        "15deg": {
+          "arm_vs_lower_mm3": 0.0,
+          "arm_vs_sf_mm3": 0.0,
+          "latch_vs_lower_mm3": 0.0,
+          "z_min_mm": 9.18
+        },
+        "30deg": {
+          "arm_vs_lower_mm3": 0.0,
+          "arm_vs_sf_mm3": 0.0,
+          "latch_vs_lower_mm3": 0.0,
+          "z_min_mm": 11.25
+        }
+      },
+      "stop_engagement_mm3": {
+        "-5deg": 0.2127,
+        "+35deg": 0.2127
+      },
+      "locknut_sweep_max_mm3": 0.0
+    }
+  },
+  "magnet_pockets": {
+    "(17.0,6.2)": {
+      "tilt_deg": 22.4,
+      "shell_blind_leak_mm3": 0.0,
+      "shell_magnet_overlap_mm3": 0.0,
+      "hat_magnet_overlap_mm3": 0.0,
+      "shell_mouth_open": true,
+      "shell_skin_solid": true,
+      "hat_mouth_open": true,
+      "magnet_gap_mm": 1.0
+    },
+    "(-17.0,6.2)": {
+      "tilt_deg": 22.4,
+      "shell_blind_leak_mm3": 0.0,
+      "shell_magnet_overlap_mm3": 0.0,
+      "hat_magnet_overlap_mm3": 0.0,
+      "shell_mouth_open": true,
+      "shell_skin_solid": true,
+      "hat_mouth_open": true,
+      "magnet_gap_mm": 1.0
+    },
+    "(9.5,14.5)": {
+      "tilt_deg": 21.4,
+      "shell_blind_leak_mm3": 0.0,
+      "shell_magnet_overlap_mm3": 0.0,
+      "hat_magnet_overlap_mm3": 0.0,
+      "shell_mouth_open": true,
+      "shell_skin_solid": true,
+      "hat_mouth_open": true,
+      "magnet_gap_mm": 1.0
+    },
+    "(-9.5,14.5)": {
+      "tilt_deg": 21.4,
+      "shell_blind_leak_mm3": 0.0,
+      "shell_magnet_overlap_mm3": 0.0,
+      "hat_magnet_overlap_mm3": 0.0,
+      "shell_mouth_open": true,
+      "shell_skin_solid": true,
+      "hat_mouth_open": true,
+      "magnet_gap_mm": 1.0
+    }
+  },
+  "pods_and_pads": {
+    "mag_(17.0,6.2)": {
+      "tilt_deg": 22.4,
+      "hat_inner_t_mm": 11.43,
+      "hat_outer_t_mm": 15.49,
+      "top_wall_remaining_mm": 11.04
+    },
+    "mag_(-17.0,6.2)": {
+      "tilt_deg": 22.4,
+      "hat_inner_t_mm": 12.77,
+      "hat_outer_t_mm": 17.27,
+      "top_wall_remaining_mm": 12.82
+    },
+    "mag_(9.5,14.5)": {
+      "tilt_deg": 21.4,
+      "hat_inner_t_mm": 10.67,
+      "hat_outer_t_mm": 15.11,
+      "top_wall_remaining_mm": 10.66
+    },
+    "mag_(-9.5,14.5)": {
+      "tilt_deg": 21.4,
+      "hat_inner_t_mm": 10.89,
+      "hat_outer_t_mm": 15.17,
+      "top_wall_remaining_mm": 10.72
+    },
+    "pad_(12.0,-9.0)": {
+      "tilt_deg": 18.4,
+      "hat_inner_t_mm": 13.43,
+      "hat_outer_t_mm": 17.86
+    },
+    "pad_(-12.0,-9.0)": {
+      "tilt_deg": 18.4,
+      "hat_inner_t_mm": 18.45,
+      "hat_outer_t_mm": 22.83
+    }
+  },
+  "driver_path_volume_delta_mm3": {
+    "LowerShell_vs_ScreenClipDriver1": -2.41104,
+    "LowerShell_vs_ScreenClipDriver2": -2.41107
+  },
+  "sampled_hat_lift_mm": {
+    "0": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "2": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "5": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "10": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "20": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    },
+    "30": {
+      "UpperLeft": 0.0,
+      "UpperRight": 0.0,
+      "ScreenFrame": 0.0
+    }
+  },
+  "stl": {
+    "LowerShell": {
+      "file": "01_机身下壳_v3_底面朝下.stl",
+      "rotation_x_deg": 0,
+      "bytes": 1370884,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 27416,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        94.996,
+        79.331,
+        41.633
+      ],
+      "volume_mm3": 26153.87,
+      "discarded_sliver_facets": 0
+    },
+    "UpperLeft": {
+      "file": "02_左上壳_v3_接合面朝下.stl",
+      "rotation_x_deg": 0,
+      "bytes": 556984,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 11138,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        47.294,
+        72.969,
+        47.3
+      ],
+      "volume_mm3": 9265.88,
+      "discarded_sliver_facets": 0
+    },
+    "UpperRight": {
+      "file": "03_右上壳_v3_接合面朝下.stl",
+      "rotation_x_deg": 0,
+      "bytes": 562784,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 11254,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        47.3,
+        72.969,
+        47.3
+      ],
+      "volume_mm3": 9265.92,
+      "discarded_sliver_facets": 0
+    },
+    "ScreenFrame": {
+      "file": "04_屏框_v3_正面朝下.stl",
+      "rotation_x_deg": 90,
+      "bytes": 4378284,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 87564,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        79.996,
+        80.0,
+        32.738
+      ],
+      "volume_mm3": 9908.34,
+      "discarded_sliver_facets": 0
+    },
+    "ScreenRetainer": {
+      "file": "05_屏幕压环_v3_背面朝下.stl",
+      "rotation_x_deg": -90,
+      "bytes": 140684,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 2812,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        53.583,
+        67.35,
+        4.52
+      ],
+      "volume_mm3": 1826.37,
+      "discarded_sliver_facets": 0
+    },
+    "SpeakerBackCup": {
+      "file": "06_喇叭完整背腔_v3_开口朝上.stl",
+      "rotation_x_deg": 90,
+      "bytes": 244084,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 4880,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        55.6,
+        47.0,
+        27.5
+      ],
+      "volume_mm3": 10177.49,
+      "discarded_sliver_facets": 0
+    },
+    "ManualArmLeft": {
+      "file": "08_左摆臂与手球内芯_v3_转轴竖直.stl",
+      "rotation_x_deg": 90,
+      "bytes": 238084,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 4760,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        21.89,
+        23.1,
+        34.577
+      ],
+      "volume_mm3": 5940.18,
+      "discarded_sliver_facets": 0
+    },
+    "ManualLatchLeft": {
+      "file": "09_左内侧防脱挡片_v3_加厚2mm.stl",
+      "rotation_x_deg": -90,
+      "bytes": 31084,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 620,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        8.97,
+        6.397,
+        2.5
+      ],
+      "volume_mm3": 84.54,
+      "discarded_sliver_facets": 0
+    },
+    "ManualArmRight": {
+      "file": "10_右摆臂与手球内芯_v3_转轴竖直.stl",
+      "rotation_x_deg": 90,
+      "bytes": 238084,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 4760,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        21.89,
+        23.1,
+        34.577
+      ],
+      "volume_mm3": 5940.18,
+      "discarded_sliver_facets": 0
+    },
+    "ManualLatchRight": {
+      "file": "11_右内侧防脱挡片_v3_加厚2mm.stl",
+      "rotation_x_deg": -90,
+      "bytes": 31084,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 620,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        8.97,
+        6.397,
+        2.5
+      ],
+      "volume_mm3": 84.54,
+      "discarded_sliver_facets": 0
+    },
+    "HatReference": {
+      "file": "12_帽体_v3_帽冠朝上.stl",
+      "rotation_x_deg": 0,
+      "bytes": 1183384,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 23666,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        107.0,
+        83.954,
+        36.875
+      ],
+      "volume_mm3": 25620.32,
+      "discarded_sliver_facets": 0
+    },
+    "DesktopTiltCradle": {
+      "file": "13_桌面12度仰角托座_v3.stl",
+      "rotation_x_deg": 0,
+      "bytes": 63984,
+      "solid": true,
+      "components": 1,
+      "nonmanifold": false,
+      "facets": 1278,
+      "z_min_mm": 0.0,
+      "bbox_mm": [
+        62.0,
+        62.0,
+        10.032
+      ],
+      "volume_mm3": 15579.64,
+      "discarded_sliver_facets": 0
+    }
+  },
+  "unchanged_parts_from_整机打印STL": [
+    "07_喇叭前压环_1.5mm凸台_背面朝上.stl"
+  ],
+  "slicing_advice": "在 Bambu Studio 中可开启树状自动支撑（仅构建板 support_on_build_plate_only=1，阈值 30°），全部 15 处螺母槽 45° 敞口可直接桥接零支撑；13_桌面12度仰角托座可完全免支撑打印。",
+  "limitations": [
+    "屏幕外径以用户实物（~Ø66 mm）为准；磁铁吸力与外壳毛绒包布开窗仍按实装微调。"
+  ]
+}

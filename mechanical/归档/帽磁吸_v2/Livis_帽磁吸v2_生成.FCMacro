@@ -1,0 +1,611 @@
+# -*- coding: utf-8 -*-
+"""Livis 95mm 帽磁吸 v2（四象限光滑 NURBS 方案，Ø10×4 磁铁 × 4 对）生成宏。
+
+设计输入与前置条件（来自用户确认）：
+  1. 磁铁规格：Ø10×4 mm（4 对共 8 颗）。
+  2. 包布方式：机身顶部白色毛绒套在帽冠下开窗（露出裸塑料顶），帽子仅外部包布、内部不包，
+     整体在正常装配下从外部看不到塑料外壳。
+  3. 只读输入：上级目录 Livis_95mm_最新整机.FCStd（SHA-256 见 EXPECTED_SOURCE）。
+
+核心改进（相对早期 帽磁吸/ 方案）：
+  - 保留 HatReference 原生光滑 NURBS 曲面（不转为 1.88 万个三角碎面），直接布尔熔合与开孔，
+    原生 STL 导出即单连通闭合流形，无需大容差缝合。
+  - 取消厚重实心内衬盘（原方案体积暴涨 50% 到 29,359 mm³），改为 4 个局部法向磁吸柱 +
+    2 个前侧锥形防倾支撑点（共 6 点稳固支承在球壳顶部），显著减重并减少底部打印悬垂。
+  - 利用“壳顶开窗 + 帽内无布”条件，把总磁铁端面气隙从 2.36 mm 压缩至 1.00 mm
+    （壳侧法向蒙皮 0.75 mm + 柱底装配间隙 0.15 mm + 帽侧磁铁缩进 0.10 mm），大幅提高吸力。
+  - 4 颗磁铁分散在左右两片上壳的前后安全区（前对 (±18.5, +6.2)，后对 (±9.5, +16.5)），
+    前侧再加 2 处防倾支点 (±14.5, -9.5)，全支承纵向跨度 26 mm，同时所有凸台与中缝/屏框留足净空。
+
+输出文件（位于本脚本同级目录，不覆盖已有文件）：
+  - Livis_95mm_帽磁吸v2整机.FCStd
+  - 02_左上壳_磁吸版_接合面朝下.stl
+  - 03_右上壳_磁吸版_接合面朝下.stl
+  - 12_帽体_磁吸版_帽冠朝上.stl
+  - Livis_帽磁吸v2_检查.json
+"""
+
+import bisect
+import hashlib
+import json
+import math
+import os
+import shutil
+import tempfile
+import time
+
+import FreeCAD as App
+import Mesh
+import MeshPart
+import Part
+
+V = App.Vector
+SCRIPT_PATH = os.path.abspath(globals().get('__file__') or '')
+if not os.path.isfile(SCRIPT_PATH):
+    raise RuntimeError('请从文件运行宏，或在 exec 时传入 __file__。')
+
+OUT = os.path.dirname(SCRIPT_PATH)
+ROOT = os.path.dirname(OUT)
+SOURCE = os.path.join(ROOT, 'Livis_95mm_最新整机.FCStd')
+MODEL = os.path.join(OUT, 'Livis_95mm_帽磁吸v2整机.FCStd')
+REPORT = os.path.join(OUT, 'Livis_帽磁吸v2_检查.json')
+STLS = {
+    'UpperLeft': '02_左上壳_磁吸版_接合面朝下.stl',
+    'UpperRight': '03_右上壳_磁吸版_接合面朝下.stl',
+    'HatReference': '12_帽体_磁吸版_帽冠朝上.stl',
+}
+EXPECTED_SOURCE = '955a1ebb2ec5e78d5df6b1c587f4e2adf71bfc0b2854cf2fe00fec209a437bcd'
+
+# ---- 设计参数（mm） ----
+R = 47.5
+CZ = math.sqrt(R * R - 22.5 ** 2)  # 41.833 mm
+
+# 4 处磁吸位（全部避开 x=0 中缝及 y<=0 前窗套筒）+ 2 处前侧防倾支撑点
+MAG_POS = [(17.0, 6.2), (-17.0, 6.2), (9.5, 14.5), (-9.5, 14.5)]
+PAD_POS = [(12.0, -9.0), (-12.0, -9.0)]
+
+MAG_R = 5.0           # Ø10×4 mm 磁铁半径
+MAG_H = 4.0
+PK_R = 5.15           # Ø10.3 mm 盲孔（预留 0.15 mm 单边装配/点胶间隙）
+
+# 壳侧参数：从外表面 S 沿法向向内
+SKIN = 0.75           # 外表面保留 0.75 mm 连续蒙皮（0.20 mm 层高下竖向约 4 层）
+SH_BOSS_R = 6.85      # Ø13.7 mm 凸台（径向壁厚 1.70 mm）
+SH_BOSS_LEN = 5.20    # 凸台内伸总深度（0.75 蒙皮 + 4.0 磁铁 + 0.45 孔口缩进）
+SH_PK_DEPTH = SH_BOSS_LEN - SKIN  # 4.45 mm，开口朝内腔
+
+# 帽侧参数：从壳面 S 沿法向向外
+HAT_POD_GAP = 0.15    # 柱底/支点到 R=47.5 球面的设计间隙
+HAT_POD_R = 6.75      # Ø13.5 mm 局部磁吸柱（径向壁厚 1.60 mm）
+HAT_MAG_REC = 0.10    # 磁铁端面缩进柱口 0.10 mm（防止摩擦壳顶，总磁铁间距 = 0.75 + 0.15 + 0.10 = 1.00 mm）
+HAT_PK_DEPTH = 4.30   # 4.0 磁铁 + 0.10 缩进 + 0.20 孔底胶余量
+PAD_R_BOT = 3.00      # 前侧防倾锥形支点底端半径
+PAD_R_TOP = 4.20      # 前侧防倾锥形支点顶端半径（增强与帽壁连接刚度）
+CROWN_WALL_SAFE_INSET = 0.75  # 帽柱/支点严格裁切在帽冠外表面向内 0.75 mm 以内，绝不穿出帽壁 exterior
+
+
+def log(*args):
+    print(time.strftime('%H:%M:%S'), *args, flush=True)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def zout(x, y):
+    return CZ + math.sqrt(R * R - x * x - y * y)
+
+
+def normal_at(x, y):
+    n = V(x, y, zout(x, y) - CZ)
+    n.normalize()
+    return n
+
+
+def vc(a, b):
+    return a.common(b).Volume if a.BoundBox.intersect(b.BoundBox) else 0.0
+
+
+def verify_inputs_and_outputs():
+    if not os.path.isfile(SOURCE):
+        raise FileNotFoundError('缺少输入整机模型: ' + SOURCE)
+    if sha256_file(SOURCE) != EXPECTED_SOURCE:
+        raise RuntimeError('输入整机 SHA-256 与预期不一致，请先核对基准后再重建。')
+    existing = [p for p in [MODEL, REPORT] + [os.path.join(OUT, f) for f in STLS.values()]
+                if os.path.lexists(p)]
+    if existing:
+        raise RuntimeError('为避免覆盖已有交付物，请先移走以下文件：\n' + '\n'.join(existing))
+
+
+def build_shells(src_shapes):
+    outer = Part.makeSphere(R, V(0, 0, CZ))
+    win = Part.makeCylinder(40.4, 60.0, V(0, -60, 47.0), V(0, 1, 0))
+    half = {
+        'UpperRight': Part.makeBox(400, 400, 400, V(0.2, -200, -200)),
+        'UpperLeft': Part.makeBox(400, 400, 400, V(-400.2, -200, -200)),
+    }
+    out_shells = {}
+    shell_checks = {}
+
+    for nm in ('UpperRight', 'UpperLeft'):
+        shp = src_shapes[nm].copy()
+        bosses, pockets = [], []
+        for (x, y) in MAG_POS:
+            if (x > 0) != (nm == 'UpperRight'):
+                continue
+            S = V(x, y, zout(x, y))
+            n = normal_at(x, y)
+            boss = (Part.makeCylinder(SH_BOSS_R, SH_BOSS_LEN + 0.5, S - n * SH_BOSS_LEN, n)
+                    .common(outer).cut(win).common(half[nm]))
+            # 盲孔从凸台底端以外 1.0 mm 起切至 S - n * SKIN，确保开口完全贯通向内腔
+            pk = Part.makeCylinder(PK_R, SH_BOSS_LEN + 1.0 - SKIN,
+                                   S - n * (SH_BOSS_LEN + 1.0), n)
+            if pk.cut(outer).Volume > 1e-4:
+                raise RuntimeError(f'壳侧盲孔破出外球面 ({x}, {y})')
+            if vc(pk, win) > 1e-4:
+                raise RuntimeError(f'壳侧盲孔侵入前窗口 ({x}, {y})')
+            bosses.append(boss)
+            pockets.append(pk)
+
+        shp = shp.fuse(bosses[0].fuse(bosses[1]))
+        for pk in pockets:
+            shp = shp.cut(pk)
+        shp = shp.removeSplitter()
+        if not shp.isValid() or len(shp.Solids) != 1 or not all(s.isClosed() for s in shp.Shells):
+            raise RuntimeError(nm + ' 布尔后不是单个有效闭合实体')
+        out_shells[nm] = shp
+        shell_checks[nm] = {
+            'faces': len(shp.Faces),
+            'volume_mm3': round(shp.Volume, 3),
+            'added_volume_mm3': round(shp.Volume - src_shapes[nm].Volume, 3),
+        }
+        log(nm, shell_checks[nm])
+    return out_shells, shell_checks
+
+
+def make_crown_envelope(inset):
+    """按 Livis_顶凹侧塌_生成.FCMacro 原参数生成向内收缩 inset mm 的光滑帽冠裁剪包络。"""
+    base_z = CZ + R - 0.3
+    crown_base = base_z - 1.9 * 0.7
+    lift = 1.6
+    main_depth = 5.8
+    side_depth = 3.2
+    sections = [
+        (-8.0, 27.5, 24.0), (0, 27.5, 24.0), (4, 26.8, 23.4), (10, 25.5, 22.3),
+        (17, 23.9, 20.8), (21, 22.8, 19.9), (23, 21.9, 19.1),
+        (24.4, 21.0, 18.2), (25.2, 19.8, 17.2), (25.5, 18.5, 16.1),
+    ]
+    top_fractions = (.90, .78, .65, .52, .40, .29, .20, .12, .05, .0001)
+
+    def smoothstep(t):
+        t = max(0.0, min(1.0, t))
+        return t * t * (3.0 - 2.0 * t)
+
+    def wire_pts(z, rx, ry):
+        rx = max(rx - inset, 0.001)
+        ry = max(ry - inset, 0.001)
+        is_tiny = max(rx, ry) < 0.01
+        depfade = smoothstep((z - 16.5) / 7.5)
+        pts = []
+        for i in range(48):
+            a = 2.0 * math.pi * i / 48.0
+            delta = math.atan2(math.sin(a + 0.40), math.cos(a + 0.40))
+            side = (side_depth * math.exp(-0.5 * (delta / 0.62) ** 2)
+                    * math.exp(-0.5 * ((z - 14.0) / 4.5) ** 2)
+                    * smoothstep((22.5 - z) / 3.5) * smoothstep(z / 4.0))
+            x = (rx - side) * math.cos(a)
+            y = (ry - side) * math.sin(a)
+            dx, dy = (0.0, 0.0) if is_tiny else (x, y)
+            dep = main_depth * math.exp(-0.5 * ((dx + 4.5) / 5.8) ** 2 - 0.5 * ((dy + 1.5) / 7.3) ** 2)
+            pts.append(V(x, y, crown_base + z - inset - depfade * dep))
+        c = Part.BSplineCurve()
+        c.interpolate(pts, PeriodicFlag=True)
+        return Part.Wire(c.toShape())
+
+    shoulder = next(i for i, (z, _, _) in enumerate(sections) if z == 23)
+    wires = [wire_pts(z, rx, ry) for z, rx, ry in sections]
+    for f in top_fractions:
+        rx = (18.5 - inset) * f + inset
+        ry = (16.1 - inset) * f + inset
+        wires.append(wire_pts(25.5, rx, ry))
+    side = Part.makeLoft(wires[:shoulder + 1], False, False, False, 3)
+    top = Part.makeLoft(wires[shoulder:], False, False, False, 3)
+    faces = side.Faces + top.Faces + [Part.Face(wires[0]), Part.Face(wires[-1])]
+    sh = Part.makeShell(faces)
+    sh.sewShape()
+    solid = Part.makeSolid(sh)
+    if solid.Volume < 0:
+        solid.reverse()
+
+    side_face, top_face = solid.Faces[:2]
+    sf = side_face.Surface.copy()
+    tf = top_face.Surface.copy()
+    sk, tk = sf.getUKnots(), tf.getUKnots()
+
+    def missing(val, knots):
+        pos = bisect.bisect_left(knots, val)
+        return not any(abs(val - knots[j]) < 1e-10 for j in (pos - 1, pos) if 0 <= j < len(knots))
+
+    add_s = [x for x in tk[1:-1] if missing(x, sk)]
+    add_t = [x for x in sk[1:-1] if missing(x, tk)]
+    if add_s:
+        sf.insertUKnots(add_s, [1] * len(add_s), 1e-12)
+    if add_t:
+        tf.insertUKnots(add_t, [1] * len(add_t), 1e-12)
+    numer = denom = 0.0
+    for i in range(1, sf.NbUPoles + 1):
+        ps = sf.getPole(i, sf.NbVPoles)
+        pt = tf.getPole(i, 1)
+        ds = ps - sf.getPole(i, sf.NbVPoles - 1)
+        dt = tf.getPole(i, 2) - pt
+        numer += ds.dot(dt)
+        denom += ds.dot(ds)
+    scale = numer / denom
+    for i in range(1, sf.NbUPoles + 1):
+        ps = sf.getPole(i, sf.NbVPoles)
+        ds = ps - sf.getPole(i, sf.NbVPoles - 1)
+        tf.setPole(i, 2, tf.getPole(i, 1) + ds * scale)
+    ns, nt = sf.toShape(), tf.toShape()
+    if side_face.Orientation == 'Reversed':
+        ns.reverse()
+    if top_face.Orientation == 'Reversed':
+        nt.reverse()
+    sh2 = Part.makeShell([ns, nt, solid.Faces[2], solid.Faces[3]])
+    sh2.sewShape()
+    res = Part.makeSolid(sh2)
+    if res.Volume < 0:
+        res.reverse()
+    res.translate(V(0, 0, lift))
+    return res
+
+
+def build_hat(src_shapes):
+    hat0 = src_shapes['HatReference']
+    clear_sph = Part.makeSphere(R + HAT_POD_GAP, V(0, 0, CZ))
+    crown_safe = make_crown_envelope(CROWN_WALL_SAFE_INSET)
+    crown_outer = make_crown_envelope(0.0)
+    pods, pockets = [], []
+    pod_info = {}
+
+    for (x, y) in MAG_POS:
+        S = V(x, y, zout(x, y))
+        n = normal_at(x, y)
+        ray = Part.makeCylinder(0.2, 32.0, S, n)
+        hc = ray.common(hat0)
+        if hc.isNull() or hc.Volume < 1e-6:
+            raise RuntimeError(f'帽侧磁吸柱未命中帽冠壁 ({x}, {y})')
+        ts = [v.Point.sub(S).dot(n) for v in hc.Vertexes]
+        t_in, t_out = min(ts), max(ts)
+        # 柱体向上伸至穿入帽壁后，用 crown_safe 严格修剪，保证任何边缘都不会穿出帽冠外壁或侧凹
+        pod = (Part.makeCylinder(HAT_POD_R, t_out + 1.0, S - n * 0.5, n)
+               .cut(clear_sph).common(crown_safe))
+        pk = Part.makeCylinder(PK_R, HAT_PK_DEPTH + 1.0, S + n * (HAT_POD_GAP - 1.0), n)
+        pk_real = Part.makeCylinder(PK_R, HAT_PK_DEPTH, S + n * HAT_POD_GAP, n)
+        if pk_real.cut(crown_safe).Volume > 1e-3:
+            # 确认盲孔本身也完全落在 crown_safe 内部（不会打穿侧壁）
+            raise RuntimeError(f'帽侧盲孔靠近或超出安全内壁包络 ({x}, {y})')
+        pods.append(pod)
+        pockets.append(pk)
+        pod_info[f'mag_({x},{y})'] = {
+            'tilt_deg': round(math.degrees(math.acos(n.z)), 1),
+            'hat_inner_t_mm': round(t_in, 2),
+            'hat_outer_t_mm': round(t_out, 2),
+            'top_wall_remaining_mm': round(t_out - (HAT_POD_GAP + HAT_PK_DEPTH), 2),
+        }
+
+    for (x, y) in PAD_POS:
+        S = V(x, y, zout(x, y))
+        n = normal_at(x, y)
+        ray = Part.makeCylinder(0.2, 32.0, S, n)
+        hc = ray.common(hat0)
+        if hc.isNull() or hc.Volume < 1e-6:
+            raise RuntimeError(f'帽侧前防倾支点未命中帽冠壁 ({x}, {y})')
+        ts = [v.Point.sub(S).dot(n) for v in hc.Vertexes]
+        t_in, t_out = min(ts), max(ts)
+        pad = (Part.makeCone(PAD_R_BOT, PAD_R_TOP, t_out + 1.0, S - n * 0.5, n)
+               .cut(clear_sph).common(crown_safe))
+        pods.append(pad)
+        pod_info[f'pad_({x},{y})'] = {
+            'tilt_deg': round(math.degrees(math.acos(n.z)), 1),
+            'hat_inner_t_mm': round(t_in, 2),
+            'hat_outer_t_mm': round(t_out, 2),
+        }
+
+    hat = hat0.copy()
+    for i, pod in enumerate(pods):
+        hat = hat.fuse(pod)
+        if not hat.isValid() or len(hat.Solids) != 1:
+            raise RuntimeError(f'帽体熔合第 {i} 个局部结构失败')
+    for i, pk in enumerate(pockets):
+        hat = hat.cut(pk)
+        if not hat.isValid() or len(hat.Solids) != 1:
+            raise RuntimeError(f'帽体切割第 {i} 个磁铁盲孔失败')
+
+    if not hat.isValid() or len(hat.Solids) != 1 or not all(s.isClosed() for s in hat.Shells):
+        raise RuntimeError('帽体最终不是单个有效闭合实体')
+
+    # 铁证检查：所有新增几何必须严格留在原 hat0 / crown_safe 内，绝不允许任何 0.001 mm³ 穿出帽体外壁！
+    exterior_leak = hat.cut(hat0).cut(crown_outer).Volume
+    if exterior_leak > 1e-5:
+        raise RuntimeError(f'帽体新增结构穿出外帽冠表面: {exterior_leak:.5f} mm³')
+
+    bb0, bb1 = hat0.BoundBox, hat.BoundBox
+    expand = max(bb1.XMax - bb0.XMax, bb0.XMin - bb1.XMin,
+                 bb1.YMax - bb0.YMax, bb0.YMin - bb1.YMin,
+                 bb1.ZMax - bb0.ZMax, bb0.ZMin - bb1.ZMin)
+    if expand > 0.02:
+        raise RuntimeError(f'帽体外部包络异常扩大: {expand:.4f} mm')
+
+    log('HatReference', {'faces': len(hat.Faces), 'volume_mm3': round(hat.Volume, 2),
+                         'added_volume_mm3': round(hat.Volume - hat0.Volume, 2),
+                         'exterior_leak_mm3': round(exterior_leak, 6),
+                         'bbox_expand_mm': round(expand, 5)})
+    return hat, pod_info, round(expand, 5)
+
+
+def make_magnet_placeholders():
+    items = []
+    for i, (x, y) in enumerate(MAG_POS):
+        S = V(x, y, zout(x, y))
+        n = normal_at(x, y)
+        tilt = math.degrees(math.acos(n.z))
+        # 壳侧磁铁：从 S - n*(SKIN + MAG_H) 到 S - n*SKIN
+        sh_mag = Part.makeCylinder(MAG_R, MAG_H, S - n * (SKIN + MAG_H), n)
+        # 帽侧磁铁：从 S + n*(HAT_POD_GAP + HAT_MAG_REC) 到 +MAG_H
+        ht_mag = Part.makeCylinder(MAG_R, MAG_H, S + n * (HAT_POD_GAP + HAT_MAG_REC), n)
+        items.append((f'HatMagShell{i}', f'壳侧磁铁{i}｜Ø10×4｜法向{tilt:.1f}°｜({x},{y})｜统一N极朝外', sh_mag))
+        items.append((f'HatMagHat{i}', f'帽侧磁铁{i}｜Ø10×4｜法向{tilt:.1f}°｜({x},{y})｜对应S极朝下', ht_mag))
+    return items
+
+
+def validate_geometry(src_shapes, shells, hat):
+    outer = Part.makeSphere(R, V(0, 0, CZ))
+    ur, ul = shells['UpperRight'], shells['UpperLeft']
+    sf = src_shapes['ScreenFrame']
+
+    pockets = {}
+    for (x, y) in MAG_POS:
+        S = V(x, y, zout(x, y))
+        n = normal_at(x, y)
+        shell = ur if x > 0 else ul
+        pk_s = Part.makeCylinder(PK_R, SH_PK_DEPTH, S - n * SH_BOSS_LEN, n)
+        pk_h = Part.makeCylinder(PK_R, HAT_PK_DEPTH, S + n * HAT_POD_GAP, n)
+        mag_s = Part.makeCylinder(MAG_R, MAG_H, S - n * (SKIN + MAG_H), n)
+        mag_h = Part.makeCylinder(MAG_R, MAG_H, S + n * (HAT_POD_GAP + HAT_MAG_REC), n)
+        # 检查壳侧孔底与蒙皮外侧：孔口处中心点应为空气（已开口），蒙皮中心点应为实体
+        mouth_open = not shell.isInside(S - n * (SH_BOSS_LEN - 0.15), 1e-4, True)
+        skin_solid = shell.isInside(S - n * (SKIN * 0.5), 1e-4, True)
+        hat_mouth_open = not hat.isInside(S + n * (HAT_POD_GAP + 0.15), 1e-4, True)
+        if not (mouth_open and skin_solid and hat_mouth_open):
+            raise RuntimeError(f'口袋开合/留皮检查异常 ({x}, {y}): {mouth_open}, {skin_solid}, {hat_mouth_open}')
+        gap_mm = mag_s.distToShape(mag_h)[0]
+        pockets[f'({x},{y})'] = {
+            'tilt_deg': round(math.degrees(math.acos(n.z)), 1),
+            'shell_blind_leak_mm3': round(pk_s.cut(outer).Volume, 5),
+            'shell_magnet_overlap_mm3': round(vc(mag_s, shell), 5),
+            'hat_magnet_overlap_mm3': round(vc(mag_h, hat), 5),
+            'shell_mouth_open': mouth_open,
+            'shell_skin_solid': skin_solid,
+            'hat_mouth_open': hat_mouth_open,
+            'magnet_gap_mm': round(gap_mm, 3),
+        }
+        if pockets[f'({x},{y})']['shell_magnet_overlap_mm3'] > 1e-4 or pockets[f'({x},{y})']['hat_magnet_overlap_mm3'] > 1e-4:
+            raise RuntimeError(f'磁铁占位与腔壁干涉 ({x}, {y})')
+
+    # 静态干涉检查
+    static_inter = {}
+    check_targets = (
+        'LowerShell', 'ScreenFrame', 'ScreenEnvelope', 'ScreenRetainer',
+        'SpeakerBackCup', 'SpeakerRetainer', 'PCBPlaceholder',
+        'USBPlugEnvelope', 'FPCEnvelope', 'ManualArmLeft', 'ManualArmRight'
+    )
+    for nm in check_targets:
+        v_hat = vc(hat, src_shapes[nm])
+        if v_hat > 1e-5:
+            static_inter[f'hat_vs_{nm}'] = round(v_hat, 5)
+        for sh_nm, sh_shp in (('UpperRight', ur), ('UpperLeft', ul)):
+            if nm in ('UpperLeft', 'UpperRight'):
+                continue
+            # 仅关注本次新增凸台对内部件的额外干涉（与原壳对比）
+            v_new = vc(sh_shp, src_shapes[nm])
+            v_old = vc(src_shapes[sh_nm], src_shapes[nm])
+            if v_new - v_old > 1e-5:
+                static_inter[f'{sh_nm}_new_vs_{nm}'] = round(v_new - v_old, 5)
+
+    for sh_nm, sh_shp in (('UpperRight', ur), ('UpperLeft', ul)):
+        v = vc(hat, sh_shp)
+        if v > 1e-5:
+            static_inter[f'hat_vs_{sh_nm}'] = round(v, 5)
+
+    if static_inter:
+        raise RuntimeError('发现静态干涉: ' + str(static_inter))
+
+    # 螺丝刀通道（简化包络）与新上壳对比
+    driver_deltas = {}
+    for nm, shp in src_shapes.items():
+        if 'Driver' not in nm:
+            continue
+        for sh_nm, sh_shp in (('UpperRight', ur), ('UpperLeft', ul)):
+            d = round(vc(sh_shp, shp) - vc(src_shapes[sh_nm], shp), 5)
+            if abs(d) > 1e-5:
+                driver_deltas[f'{sh_nm}_vs_{nm}'] = d
+
+    # 竖直向上拆卸路径采样
+    lift_path = {}
+    for dz in (0, 2, 5, 10, 20, 30):
+        mv = hat.copy()
+        mv.translate(V(0, 0, dz))
+        ol = {
+            'UpperLeft': round(vc(mv, ul), 5),
+            'UpperRight': round(vc(mv, ur), 5),
+            'ScreenFrame': round(vc(mv, sf), 5),
+        }
+        if max(ol.values()) > 1e-5:
+            raise RuntimeError(f'竖直拆卸 dz={dz} mm 存在干涉: {ol}')
+        lift_path[str(dz)] = ol
+
+    return pockets, static_inter, driver_deltas, lift_path
+
+
+def export_stls(hat, ul, ur):
+    stl_report = {}
+    specs = (
+        ('HatReference', hat, 0.06, 0.20),
+        ('UpperLeft', ul, 0.06, 0.22),
+        ('UpperRight', ur, 0.06, 0.22),
+    )
+    for nm, shp, lin, ang in specs:
+        m = MeshPart.meshFromShape(Shape=shp, LinearDeflection=lin,
+                                   AngularDeflection=ang, Relative=False)
+        out_path = os.path.join(OUT, STLS[nm])
+        m.write(out_path)
+        # 重新读回 STL 核验落盘网格闭合性与流形性
+        rb = Mesh.Mesh(out_path)
+        bb = rb.BoundBox
+        info = {
+            'file': STLS[nm],
+            'bytes': os.path.getsize(out_path),
+            'solid': rb.isSolid(),
+            'components': rb.countComponents(),
+            'nonmanifold': rb.hasNonManifolds(),
+            'facets': rb.CountFacets,
+            'bbox_mm': [round(bb.XLength, 3), round(bb.YLength, 3), round(bb.ZLength, 3)],
+            'volume_mm3': round(rb.Volume, 2),
+        }
+        if not info['solid'] or info['components'] != 1 or info['nonmanifold']:
+            raise RuntimeError(f'{nm} 导出 STL 网格未通过闭合流形校验: {info}')
+        stl_report[nm] = info
+        log('STL', nm, info)
+    return stl_report
+
+
+def run_build(preloaded_shapes=None):
+    verify_inputs_and_outputs()
+    os.makedirs(OUT, exist_ok=True)
+    work = tempfile.mkdtemp(prefix='livis_mag_v2_')
+    try:
+        copy = os.path.join(work, 'build_v2.FCStd')
+        shutil.copy2(SOURCE, copy)
+
+        if preloaded_shapes is not None:
+            src_shapes = preloaded_shapes
+        else:
+            src_doc = App.openDocument(SOURCE, hidden=True)
+            try:
+                src_shapes = {o.Name: o.Shape.copy() for o in src_doc.Objects
+                              if hasattr(o, 'Shape') and o.Shape and not o.Shape.isNull()}
+            finally:
+                App.closeDocument(src_doc.Name)
+
+        shells, shell_checks = build_shells(src_shapes)
+        hat, pod_info, bbox_expand = build_hat(src_shapes)
+        pockets, static_inter, driver_deltas, lift_path = validate_geometry(src_shapes, shells, hat)
+        stl_report = export_stls(hat, shells['UpperLeft'], shells['UpperRight'])
+        mags = make_magnet_placeholders()
+
+        def write_doc():
+            doc = App.openDocument(copy)
+            try:
+                for nm in ('UpperRight', 'UpperLeft'):
+                    obj = doc.getObject(nm)
+                    obj.Shape = shells[nm]
+                    obj.Label = ('03 右上壳｜背面格栅｜磁吸盲孔座×2' if nm == 'UpperRight'
+                                 else '02 左上壳｜背面格栅｜磁吸盲孔座×2')
+                    if 'UsageNote' not in obj.PropertiesList:
+                        obj.addProperty('App::PropertyString', 'UsageNote', '说明')
+                    obj.UsageNote = (
+                        f'帽磁吸 v2：内腔 2 处 Ø{PK_R*2:.1f}×{SH_PK_DEPTH:.2f} 法向盲孔开口朝内，'
+                        f'外表面保留 {SKIN:.2f} mm 完整蒙皮。配 Ø10×4 磁铁胶固；'
+                        '全部 4 颗壳侧磁铁吸合面保持同一极性（如统一 N 朝外）。'
+                    )
+                ho = doc.getObject('HatReference')
+                ho.Shape = hat
+                ho.Label = '可拆帽骨架｜光滑NURBS｜四象限磁吸柱+前防倾支点'
+                if 'UsageNote' not in ho.PropertiesList:
+                    ho.addProperty('App::PropertyString', 'UsageNote', '说明')
+                ho.UsageNote = (
+                    f'帽磁吸 v2：保留光滑 NURBS 外壁；内腔 4 处 Ø{HAT_POD_R*2:.1f} 局部磁吸柱'
+                    f'（Ø{PK_R*2:.1f}×{HAT_PK_DEPTH:.2f} 盲孔）+ 2 处前侧防倾锥形支点，'
+                    f'柱底/支点距壳顶 R47.5 留 {HAT_POD_GAP:.2f} mm 间隙，磁铁缩进 {HAT_MAG_REC:.2f} mm'
+                    '（端面总间距 1.00 mm）。配壳顶白色毛绒套中心开窗 + 帽体仅外部包布；'
+                    '4 颗帽侧磁铁极性与壳侧相反，装入后朝向壳面。'
+                )
+
+                grp = doc.addObject('App::DocumentObjectGroup', 'HatMagnetHardware')
+                grp.Label = '帽磁吸 v2 磁铁占位｜Ø10×4×8｜不打印'
+                for o_name, o_lbl, o_shp in mags:
+                    mo = doc.addObject('Part::Feature', o_name)
+                    mo.Label = o_lbl
+                    mo.Shape = o_shp
+                    if hasattr(mo, 'ViewObject') and mo.ViewObject:
+                        mo.ViewObject.ShapeColor = (0.85, 0.20, 0.18) if 'Shell' in o_name else (0.95, 0.72, 0.15)
+                    grp.addObject(mo)
+
+                doc.Label = 'Livis 95mm｜整机帽磁吸 v2（四象限光滑版）'
+                doc.recompute()
+                doc.saveAs(MODEL)
+                log('MODEL SAVED:', MODEL)
+            finally:
+                App.closeDocument(doc.Name)
+                shutil.rmtree(work, ignore_errors=True)
+
+        report = {
+            'source': {'path': SOURCE, 'sha256': EXPECTED_SOURCE},
+            'model': MODEL,
+            'date': time.strftime('%Y-%m-%d %H:%M:%S'),
+            'design': {
+                'magnet': 'Ø10×4 mm（4 对共 8 颗）',
+                'fabric_assumption': '壳体顶部白色毛绒套中心开窗（露出裸塑料顶）；帽子仅外部包布、内部无布',
+                'magnet_positions_mm': [list(p) for p in MAG_POS],
+                'front_anti_tip_pads_mm': [list(p) for p in PAD_POS],
+                'total_magnet_gap_mm': round(SKIN + HAT_POD_GAP + HAT_MAG_REC, 3),
+                'shell_side': f'法向凸台 Ø{SH_BOSS_R*2:.1f}，Ø{PK_R*2:.1f}×{SH_PK_DEPTH:.2f} 内开口盲孔，外留皮 {SKIN:.2f} mm',
+                'hat_side': (f'保留原生光滑 NURBS 帽体；4×Ø{HAT_POD_R*2:.1f} 局部磁吸柱'
+                             f'（Ø{PK_R*2:.1f}×{HAT_PK_DEPTH:.2f} 盲孔）+ 2 处前侧锥形防倾支点，'
+                             f'柱底/支点距 R47.5 间隙 {HAT_POD_GAP:.2f} mm'),
+                'recommended_plush_window_mm': {
+                    'description': '壳体顶部毛绒套开窗建议：覆盖 4 磁吸柱与 2 前支点区域，边界落在帽冠/帽檐遮挡内',
+                    'approx_x_span_mm': '[-26, +26]（椭圆或 Ø52 mm 居中偏移 y=+3 mm）',
+                    'approx_y_span_mm': '[-13.5, +24]（前缘紧贴屏框后缘）',
+                },
+            },
+            'shapes': {
+                'hat': {
+                    'valid': hat.isValid(), 'solids': len(hat.Solids),
+                    'closed': all(s.isClosed() for s in hat.Shells),
+                    'faces': len(hat.Faces),
+                    'volume_mm3': round(hat.Volume, 2),
+                    'added_volume_mm3': round(hat.Volume - src_shapes['HatReference'].Volume, 2),
+                    'bbox_expand_mm': bbox_expand,
+                },
+                **shell_checks,
+            },
+            'pods_and_pads': pod_info,
+            'pockets': pockets,
+            'static_interference_mm3': static_inter,
+            'driver_path_volume_delta_mm3': driver_deltas,
+            'sampled_vertical_lift_mm': lift_path,
+            'stl': stl_report,
+            'limitations': [
+                '磁铁实际牌号/吸力、点胶量与 Ø10.3 mm 孔打印收缩公差需实物试装确认。',
+                '壳侧内腔凸台为悬垂结构，上壳以接合面朝下打印时需树状支撑。',
+                '壳顶白色毛绒套开窗与帽檐外包布翻折厚度尚未做实物缝制试套，需按实际毛绒长度核对低角度遮蔽效果。',
+                '拆卸路径检查为帽体沿竖直方向 0–30 mm 离散刚体采样，未模拟磁铁拔脱瞬态手感。',
+            ],
+        }
+        return write_doc, report
+    except Exception:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+
+
+if __name__ == '__main__':
+    write_fn, rep = run_build()
+    write_fn()
+    with open(REPORT, 'x', encoding='utf-8') as f:
+        json.dump(rep, f, ensure_ascii=False, indent=2)
+    log('DONE')

@@ -1,0 +1,1065 @@
+# -*- coding: utf-8 -*-
+"""Livis 95mm 整机优化 V3 生成宏。
+
+整合两项核心改进（以只读方式引用 Livis_95mm_最新整机.FCStd 与 Livis_95mm_屏框试配整机.FCStd）：
+  1. 沿用 帽磁吸_v2 经验证的四象限光滑 NURBS 帽磁吸结构：
+     - 4 对 Ø10×4 磁铁（前对 (±17.0, +6.2)，后对 (±9.5, +14.5)）+ 2 处前侧防倾锥形支点 (±12.0, -9.0)；
+     - 保留 HatReference 原生光滑 NURBS 外壁（48 个面，零穿出）；
+     - 壳侧内腔盲孔外留皮 0.75 mm，总端面间距 1.00 mm。
+  2. 方案 C（不买新五金，继续使用现有 M2 机螺钉 + M2 六角螺母）全机 15 处螺母槽防堵防脱重构：
+     - ScreenFrame（4 处，解决“扣破边框”痛点）：
+       * 彻底封实外侧 4 处削弱薄壁的 2.5×1.45 mm 清理口，恢复连续外环；
+       * Frame1/2 六角槽旋转 30° 改为平边朝外（外圈最薄处由 ~0.72 mm 增厚至 ~1.00 mm）；
+       * 4 处内向滑道升级为 4.40/4.50 mm 对边 + 45° 人字尖顶加高敞口 + 入口防脱卡点。
+     - LowerShell（9 处，解决“背面开口打穿底壁 / 闭球后螺母掉入封闭球肚”）：
+       * 全部 9 处保留实心底部承托（绝不打穿球底、拧螺丝时螺母绝对不往下掉）；
+       * Shell1..4 与 SpeakerMount1..2 采用 B 档 4.50 mm 对边，PCB1..3（Ø7 细柱）采用 4.40 mm 对边；
+       * 入口滑道全部改为 45° 人字尖顶加高敞口 + 入口微凸防脱卡点（合球前按入锁定不掉落）。
+     - SpeakerBackCup（2 处）：
+       * SpeakerRing1/2 升级为 B 档 4.50 mm 对边 + 45° 尖顶敞口 + 入口防脱卡点。
+
+输出目录（本脚本同级目录，不覆盖已有文件）：
+  - Livis_95mm_整机优化v3.FCStd
+  - 01_机身下壳_v3_底面朝下.stl
+  - 02_左上壳_v3_接合面朝下.stl
+  - 03_右上壳_v3_接合面朝下.stl
+  - 04_屏框_v3_正面朝下.stl
+  - 05_屏幕压环_v3_背面朝下.stl
+  - 06_喇叭完整背腔_v3_开口朝上.stl
+  - 08_左摆臂与手球内芯_v3_转轴竖直.stl
+  - 10_右摆臂与手球内芯_v3_转轴竖直.stl
+  - 12_帽体_v3_帽冠朝上.stl
+  - Livis_整机优化v3_检查.json
+"""
+
+import hashlib
+import json
+import math
+import os
+import runpy
+import shutil
+import tempfile
+import time
+
+import FreeCAD as App
+import Mesh
+import MeshPart
+import Part
+
+V = App.Vector
+X_AXIS = V(1, 0, 0)
+SCRIPT_PATH = os.path.abspath(globals().get('__file__') or '')
+if not os.path.isfile(SCRIPT_PATH):
+    raise RuntimeError('请从文件运行宏，或在 exec 时传入 __file__。')
+
+OUT = os.path.dirname(SCRIPT_PATH)
+ROOT = os.path.join(os.path.dirname(OUT), '归档')
+SOURCE = os.path.join(ROOT, 'Livis_95mm_最新整机.FCStd')
+SOURCE_SF_PRE = os.path.join(ROOT, '屏框试配', 'Livis_95mm_屏框试配整机.FCStd')
+V2_MACRO = os.path.join(ROOT, '帽磁吸_v2', 'Livis_帽磁吸v2_生成.FCMacro')
+BEZEL_MACRO = os.path.join(ROOT, '屏框试配', 'Livis_屏框试配_生成.FCMacro')
+THICK_MACRO = os.path.join(ROOT, '屏框试配', '屏框补厚试件', 'Livis_屏框补厚_生成.FCMacro')
+
+MODEL = os.path.join(OUT, 'Livis_95mm_整机优化v3.FCStd')
+REPORT = os.path.join(OUT, 'Livis_整机优化v3_检查.json')
+STLS = {
+    'LowerShell': ('01_机身下壳_v3_底面朝下.stl', 0, 0.04, 0.20),
+    'UpperLeft': ('02_左上壳_v3_接合面朝下.stl', 0, 0.05, 0.20),
+    'UpperRight': ('03_右上壳_v3_接合面朝下.stl', 0, 0.05, 0.20),
+    'ScreenFrame': ('04_屏框_v3_正面朝下.stl', 90, 0.035, 0.17),
+    'ScreenRetainer': ('05_屏幕压环_v3_背面朝下.stl', -90, 0.03, 0.16),
+    'SpeakerBackCup': ('06_喇叭完整背腔_v3_开口朝上.stl', 90, 0.04, 0.20),
+    'ManualArmLeft': ('08_左摆臂与手球内芯_v3_转轴竖直.stl', 90, 0.04, 0.20),
+    'ManualLatchLeft': ('09_左内侧防脱挡片_v3_加厚2mm.stl', -90, 0.03, 0.16),
+    'ManualArmRight': ('10_右摆臂与手球内芯_v3_转轴竖直.stl', 90, 0.04, 0.20),
+    'ManualLatchRight': ('11_右内侧防脱挡片_v3_加厚2mm.stl', -90, 0.03, 0.16),
+    'HatReference': ('12_帽体_v3_帽冠朝上.stl', 0, 0.06, 0.20),
+    'DesktopTiltCradle': ('13_桌面12度仰角托座_v3.stl', 0, 0.04, 0.18),
+}
+
+EXPECTED_SOURCE = '955a1ebb2ec5e78d5df6b1c587f4e2adf71bfc0b2854cf2fe00fec209a437bcd'
+EXPECTED_SF_PRE = 'f1003c486691bbc40ee9ac1de138ad7548d3dec4d3c39b197c9053bb73ef17f8'
+
+
+def log(*args):
+    msg = ' '.join(str(a) for a in args)
+    try:
+        print(time.strftime('%H:%M:%S'), msg, flush=True)
+    except UnicodeEncodeError:
+        print(time.strftime('%H:%M:%S'), msg.encode('ascii', 'backslashreplace').decode('ascii'), flush=True)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def vc(a, b):
+    if a.isNull() or b.isNull() or not a.BoundBox.isValid() or not b.BoundBox.isValid():
+        return 0.0
+    return a.common(b).Volume if a.BoundBox.intersect(b.BoundBox) else 0.0
+
+
+def union_boxes(boxes):
+    u = boxes[0]
+    for b in boxes[1:]:
+        u = u.fuse(b)
+    return u.removeSplitter()
+
+
+def verify_inputs_and_outputs():
+    for p, expected, label in (
+        (SOURCE, EXPECTED_SOURCE, '整机基准'),
+        (SOURCE_SF_PRE, EXPECTED_SF_PRE, '屏框前序基准'),
+    ):
+        if not os.path.isfile(p):
+            raise FileNotFoundError(f'缺少{label}: {p}')
+        if sha256_file(p) != expected:
+            raise RuntimeError(f'{label} SHA-256 发生变化，请先核对: {p}')
+    existing = [p for p in [MODEL, REPORT] + [os.path.join(OUT, f[0]) for f in STLS.values()]
+                if os.path.lexists(p)]
+    if existing:
+        raise RuntimeError('为避免覆盖已有 V3 交付物，请先移走：\n' + '\n'.join(existing))
+
+
+def make_hex_prism(af, h, rot_deg=0.0):
+    r = af / math.sqrt(3.0)
+    pts = [V(r * math.cos(math.radians(rot_deg + 60 * i)),
+             r * math.sin(math.radians(rot_deg + 60 * i)), 0.0) for i in range(6)]
+    pts.append(pts[0])
+    return Part.Face(Part.makePolygon(pts)).extrude(V(0, 0, h))
+
+
+def make_v3_slot_local(af, h_seat, length, ridge_h, rot_deg=0.0, pinch=0.0, pinch_mid=2.55, chute_w=None):
+    """构建敞口顺滑螺母槽（原点在螺母底面中心，+X 朝槽口，+Z 打印朝上）。"""
+    hex_seat = make_hex_prism(af, h_seat, rot_deg)
+    cw = af if chute_w is None else chute_w
+    chw = cw / 2.0
+    base_chute = Part.makeBox(length, cw, h_seat, V(0.0, -chw, 0.0))
+    x_start = 1.25 if abs(rot_deg) > 1e-3 else 2.15
+    tri_pts = [
+        V(x_start, -chw, h_seat - 0.05),
+        V(x_start, chw, h_seat - 0.05),
+        V(x_start, 0.0, h_seat + ridge_h),
+        V(x_start, -chw, h_seat - 0.05),
+    ]
+    gable = Part.Face(Part.makePolygon(tri_pts)).extrude(V(length - x_start, 0, 0))
+    slope_pts = [
+        V(x_start - 0.10, -chw - 0.5, h_seat - 0.05),
+        V(x_start - 0.10 + ridge_h + 0.1, -chw - 0.5, h_seat + ridge_h + 0.05),
+        V(length + 0.5, -chw - 0.5, h_seat + ridge_h + 0.05),
+        V(length + 0.5, -chw - 0.5, h_seat - 0.05),
+        V(x_start - 0.10, -chw - 0.5, h_seat - 0.05),
+    ]
+    slope_mask = Part.Face(Part.makePolygon(slope_pts)).extrude(V(0, cw + 1.0, 0))
+    gable = gable.common(slope_mask)
+    slot = hex_seat.fuse(base_chute).fuse(gable)
+    x_flare = max(x_start + 0.9, length - 2.3)
+    flare = Part.makeBox(length - x_flare, cw + 0.60, h_seat + ridge_h * 0.6,
+                         V(x_flare, -(chw + 0.30), 0.0))
+    slot = slot.fuse(flare)
+    if pinch > 0:
+        x0, x1, x2, x3 = pinch_mid - 0.40, pinch_mid - 0.18, pinch_mid + 0.18, pinch_mid + 0.40
+        for sy in (-1, 1):
+            p_pts = [
+                V(x0, sy * (chw + 0.3), -0.05),
+                V(x1, sy * (chw - pinch), -0.05),
+                V(x2, sy * (chw - pinch), -0.05),
+                V(x3, sy * (chw + 0.3), -0.05),
+                V(x3, sy * (chw + 0.6), -0.05),
+                V(x0, sy * (chw + 0.6), -0.05),
+                V(x0, sy * (chw + 0.3), -0.05),
+            ]
+            nib = Part.Face(Part.makePolygon(p_pts)).extrude(V(0, 0, h_seat + ridge_h + 0.2))
+            slot = slot.cut(nib)
+    return slot.removeSplitter()
+
+
+def place_shape(shp, pos, x_dir, z_dir):
+    x_d = V(x_dir); x_d.normalize()
+    z_d = V(z_dir); z_d.normalize()
+    y_d = z_d.cross(x_d); y_d.normalize()
+    mat = App.Matrix(
+        x_d.x, y_d.x, z_d.x, pos.x,
+        x_d.y, y_d.y, z_d.y, pos.y,
+        x_d.z, y_d.z, z_d.z, pos.z,
+        0, 0, 0, 1
+    )
+    out = shp.copy()
+    out.transformShape(mat)
+    return out
+
+
+# 全部 15 处螺母槽配置：下壳 9 处升级为实测通过的 A 档 (4.75 x 2.25 mm)，NutPCB 槽底降 0.50 mm 并加粗柱体防掰断
+LO_CONFIGS = [
+    ('NutShell1', (43.0, 4.0, 37.033), (-43.0, -4.0, 0), 3.98, 4.75, 2.25, 0.85, 0.0, 0.0, 2.55, 4.75),
+    ('NutShell2', (-43.0, 4.0, 37.033), (43.0, -4.0, 0), 3.98, 4.75, 2.25, 0.85, 0.0, 0.0, 2.55, 4.75),
+    ('NutShell3', (31.0, 30.0, 37.033), (-31.0, -30.0, 0), 3.98, 4.75, 2.25, 0.85, 0.0, 0.0, 2.55, 4.75),
+    ('NutShell4', (-31.0, 30.0, 37.033), (31.0, -30.0, 0), 3.98, 4.75, 2.25, 0.85, 0.0, 0.0, 2.55, 4.75),
+    ('NutPCB1', (-0.5, -26.1, 7.30), (0.5, 26.1, 0), 3.48, 4.75, 2.25, 0.85, 0.0, 0.0, 2.25, 4.75),
+    ('NutPCB2', (26.6, 0.0, 7.30), (-1.0, 0.0, 0), 3.48, 4.75, 2.25, 0.85, 0.0, 0.0, 2.25, 4.75),
+    ('NutPCB3', (-19.0, 18.0, 7.30), (19.0, -18.0, 0), 3.48, 4.75, 2.25, 0.85, 0.0, 0.0, 2.25, 4.75),
+    ('NutSpeakerMount1', (-24.8, 23.0, 15.30), (24.8, -23.0, 0), 3.98, 4.75, 2.25, 0.65, 0.0, 0.0, 2.55, 4.75),
+    ('NutSpeakerMount2', (24.8, 23.0, 15.30), (-24.8, -23.0, 0), 3.98, 4.75, 2.25, 0.65, 0.0, 0.0, 2.55, 4.75),
+]
+
+SF_CONFIGS = [
+    ('NutFrame1', 36.8, 35.0, -28.05, 0.0, 4.50, 1.95, 1.30, 0.0, 30.0, 2.55, 3.20, 5.05),
+    ('NutFrame2', 36.8, 145.0, -28.05, 0.0, 4.50, 1.95, 1.30, 0.0, 30.0, 2.55, 3.20, 5.05),
+    ('NutScreenClip1', 36.2, 55.0, -32.45, 30.0, 4.50, 1.95, 1.30, 0.0, 30.0, 2.25, 2.85, 5.05),
+    ('NutScreenClip2', 36.2, 125.0, -32.45, 30.0, 4.50, 1.95, 1.30, 0.0, 30.0, 2.25, 2.85, 5.05),
+]
+
+SC_CONFIGS = [
+    ('NutSpeakerRing1', -23.4, 30.2, 44.0, (-1, 0, 0), 3.98, 4.50, 1.95, 1.30, 0.0, 30.0, 2.55, 5.05),
+    ('NutSpeakerRing2', 23.4, 30.2, 44.0, (1, 0, 0), 3.98, 4.50, 1.95, 1.30, 0.0, 30.0, 2.55, 5.05),
+]
+
+
+def build_lower_shell(lo0):
+    lo_plugs, lo_cuts = [], []
+    for nm, pos, xdir, r_boss, af, h_seat, rh, pinch, rdeg, p_mid, cw in LO_CONFIGS:
+        p0 = V(*pos)
+        old_sl = place_shape(
+            make_hex_prism(4.35, 1.95, 0.0).fuse(Part.makeBox(8.0, 4.35, 1.95, V(0, -2.175, 0))),
+            p0, xdir, (0, 0, 1),
+        )
+        boss_mask = Part.makeCylinder(r_boss, 2.0, V(p0.x, p0.y, p0.z - 0.02), V(0, 0, 1))
+        plug = old_sl.common(boss_mask).cut(Part.makeCylinder(1.22, 2.2, V(p0.x, p0.y, p0.z - 0.1), V(0, 0, 1)))
+        lo_plugs.append(plug)
+        if nm.startswith('NutPCB'):
+            # PCB 柱子加粗至 r=4.30 mm (Ø8.6 mm) 并向下延伸至 Z=6.30，完全填封旧 Z=7.80 槽且顶盖厚达 1.55 mm 防掰断
+            collar = Part.makeCylinder(4.30, 4.80, V(p0.x, p0.y, 6.30), V(0, 0, 1)).cut(
+                Part.makeCylinder(1.22, 5.20, V(p0.x, p0.y, 6.10), V(0, 0, 1))
+            )
+            if nm == 'NutPCB1':
+                # 前侧底部避让屏框下缘 (Y=-28.72, Z=7.0..8.25)，保留 ≥0.1 mm 净空
+                collar = collar.cut(Part.makeBox(12.0, 5.0, 2.6, V(p0.x - 6.0, -33.65, 6.0)))
+            lo_plugs.append(collar)
+        lo_cuts.append(place_shape(make_v3_slot_local(af, h_seat, 7.0, rh, rdeg, pinch, p_mid, cw), p0, xdir, (0, 0, 1)))
+    # V3.4 加固左右手动双手关节座：移除悬空 1.2 mm 薄板与 Ø1.8 mm 细柱，改为一体实心轴套 (Ø11.6) + 上下实心扇形限位块 (±34°..±100°)
+    sph_outer = Part.makeSphere(47.50, V(0, 0, math.sqrt(47.5**2 - 22.5**2)))
+    def _hand_sector_r(y, ri, ro, a0, a1, thickness):
+        def _pt(rad, ang):
+            a = math.radians(ang)
+            return V(39.0 - rad * math.cos(a), y, 26.0 + rad * math.sin(a))
+        mid = (a0 + a1) / 2.0
+        edges = [
+            Part.Arc(_pt(ro, a0), _pt(ro, mid), _pt(ro, a1)).toShape(),
+            Part.makeLine(_pt(ro, a1), _pt(ri, a1)),
+            Part.Arc(_pt(ri, a1), _pt(ri, mid), _pt(ri, a0)).toShape(),
+            Part.makeLine(_pt(ri, a0), _pt(ro, a0)),
+        ]
+        return Part.Face(Part.Wire(edges)).extrude(V(0, thickness, 0))
+
+    old_plate_r = _hand_sector_r(-18.6, 3.0, 6.8, -70.0, 70.0, 4.2)
+    old_plate_l = old_plate_r.mirror(V(0, 0, 0), V(1, 0, 0))
+    boss_r = Part.makeCylinder(5.8, 5.5, V(39.0, -24.1, 26.0), V(0, 1, 0)).common(sph_outer)
+    stop_up_r = _hand_sector_r(-19.2, 3.6, 6.0, 39.0, 100.0, 3.2).common(sph_outer)
+    stop_dn_r = _hand_sector_r(-19.2, 3.6, 6.0, -100.0, -39.0, 3.2).common(sph_outer)
+    hand_add_r = boss_r.fuse(stop_up_r).fuse(stop_dn_r)
+    hand_add_l = hand_add_r.mirror(V(0, 0, 0), V(1, 0, 0))
+    # 保持 Ø6.75 mm 转轴孔 + ±39° 挡片摆动净空槽
+    hand_bore_r = Part.makeCylinder(3.375, 18.0, V(39.0, -31.0, 26.0), V(0, 1, 0))
+    hand_swing_r = _hand_sector_r(-18.6, 0.5, 6.8, -39.0, 39.0, 4.2)
+    hand_cut_r = hand_bore_r.fuse(hand_swing_r)
+    hand_cut_l = hand_cut_r.mirror(V(0, 0, 0), V(1, 0, 0))
+
+    lo = lo0.cut(old_plate_r.fuse(old_plate_l), 1e-5)
+    lo = lo.fuse(Part.makeCompound(lo_plugs + [hand_add_r, hand_add_l]), 1e-5).cut(
+        Part.makeCompound(lo_cuts + [hand_cut_r, hand_cut_l]), 1e-5
+    ).removeSplitter()
+    # 修齐下壳外球面 4 处凸起鼓包（前侧 ±1.65 mm、后侧喇叭柱 ±1.30 mm），恢复光滑 Ø95 mm 外球面
+    lo = lo.common(sph_outer).removeSplitter()
+    if not lo.isValid() or len(lo.Solids) != 1 or not all(s.isClosed() for s in lo.Shells):
+        raise RuntimeError('LowerShell V3 实体无效')
+    log('LowerShell', round(lo.Volume, 2), 'faces=', len(lo.Faces))
+    return lo
+
+
+def make_hl021_references():
+    """真实 HL021BWV9153AGT（2.1寸 360x360，盖板 Ø59.90 / 本体 Ø57.58 / BL Ø55.92 / 厚 3.06）不打印参考件。"""
+    cz = 47.0
+    y_ax = V(0, 1, 0)
+    cover_glass = Part.makeCylinder(29.95, 0.88, V(0, -34.00, cz), y_ax)
+    cell_body = Part.makeCylinder(28.79, 2.18, V(0, -33.12, cz), y_ax)
+    screen = cover_glass.fuse(cell_body).removeSplitter()
+    active = Part.makeCylinder(26.46, 0.13, V(0, -34.13, cz), y_ax)
+    fpc = Part.makeBox(20.0, 2.2, 5.2, V(-5.2, -31.2, 13.8)).fuse(
+        Part.makeBox(11.0, 31.2, 5.2, V(-5.2, -29.2, 13.8))
+    ).removeSplitter()
+    return screen, active, fpc
+
+
+def build_screen_frame(sf_pre, src_shapes):
+    cz = 47.0
+    y_ax = V(0, 1, 0)
+    bezel_api = runpy.run_path(BEZEL_MACRO)
+    thick_api = runpy.run_path(THICK_MACRO)
+    sf_cur = sf_pre.fuse(thick_api['reinforcement'](bezel_api), 1e-5)
+
+    # V3.4 恢复原版 Ø66.3 mm 敞口屏幕腔（彻底取消内圈缩径卡槽，实测匹配实物屏外径）+ 腔外 12 点隐藏式顶舌插槽：
+    # 12 点插槽整体退至 Ø66.5 mm 腔外 (Z_min=80.25, Y=[-30.2,-23.0])，完全不侵入屏幕推入通道
+    # 插槽 Z=[80.20..81.90] + 61° 自支撑人字顶 (Y=-26.4 -> -24.8)，完全免支撑，不穿出外壁
+    r355 = Part.makeCylinder(35.5, 22.0, V(0, -35.0, cz), y_ax)
+    hook_housing = Part.makeBox(13.2, 7.2, 3.0, V(-6.6, -30.2, 80.25)).common(r355)
+    hook_slot_rect = Part.makeBox(8.4, 3.2, 1.75, V(-4.2, -29.6, 80.15))
+    hook_gable = Part.Face(
+        Part.makePolygon([V(-4.2, -26.4, 80.15), V(-4.2, -24.8, 81.025), V(-4.2, -26.4, 81.90), V(-4.2, -26.4, 80.15)])
+    ).extrude(V(8.4, 0, 0))
+    hook_slot = hook_slot_rect.fuse(hook_gable)
+    sf_cur = sf_cur.fuse(hook_housing, 1e-5).cut(hook_slot, 1e-5)
+
+    # 3) Frame1/2 背面座垫补平 (+0.35 mm -> Y=-24.65 mm，消除与下壳 -24.60 mm 之间的 0.40 mm 悬空缝)
+    for sx in (-30.14, 30.14):
+        pad = Part.makeCylinder(3.4, 0.70, V(sx, -25.35, 25.89), y_ax).cut(
+            Part.makeCylinder(1.25, 1.2, V(sx, -25.60, 25.89), y_ax)
+        )
+        sf_cur = sf_cur.fuse(pad, 1e-5)
+
+    # 4) 上沿左右对称双榫头（沿 -Z 直落嵌入左上/右上壳内腔卡叉，防前后仰晃及扭转）
+    for sgn in (-1, 1):
+        cx_root = sgn * 29.2
+        cx_head = sgn * 32.0
+        neck = Part.makeBox(3.4, 21.0, 2.5, V(cx_root - 1.7, -26.5, 66.4))
+        step = Part.makeBox(5.6, 5.0, 2.5, V(min(cx_root, cx_head) - 1.4, -10.5, 66.4))
+        post = Part.makeBox(3.0, 2.4, 5.2, V(cx_head - 1.5, -6.0, 66.4))
+        sf_cur = sf_cur.fuse(neck.fuse(step).fuse(post).removeSplitter(), 1e-5)
+
+    adds, cuts = [], []
+    rotated_nuts = {}
+    for nm, r_nom, ang_deg, y0, old_rot, af, h_seat, rh, pinch, rdeg, p_mid, chute_len, cw in SF_CONFIGS:
+        a = math.radians(ang_deg)
+        rad = V(math.cos(a), 0, -math.sin(a))
+        c_nut = src_shapes[nm].BoundBox.Center
+        p0 = V(c_nut.x, y0, c_nut.z)
+        y_plug_start = (y0 - 0.02) if nm.startswith('NutScreenClip') else (y0 - 0.40)
+        h_plug = (y0 + 1.95) - y_plug_start
+        hp = place_shape(make_hex_prism(4.36, h_plug, old_rot), V(p0.x, y_plug_start, p0.z), -rad, (0, 1, 0))
+        if chute_len > 0:
+            old_ch = place_shape(Part.makeBox(chute_len, 4.36, h_plug, V(0, -2.18, 0)), V(p0.x, y_plug_start, p0.z), -rad, (0, 1, 0))
+            hp = hp.fuse(old_ch)
+        if nm.startswith('NutScreenClip'):
+            # 实心底座仅向上延展至 z=+0.03（齐平槽底、不留侧边薄片），宽度 5.30 mm 完整托底 5.05 mm 滑道且外侧不凸出前斜面
+            ped = place_shape(Part.makeBox(3.05, 5.30, 2.18, V(-0.30, -2.65, -2.15)), p0, -rad, (0, 1, 0))
+            hp = hp.fuse(ped).cut(Part.makeCylinder(1.22, 5.0, V(p0.x, -32.85, p0.z), V(0, 1, 0)))
+        else:
+            hp = hp.cut(Part.makeCylinder(1.22, h_plug + 0.3, V(p0.x, y_plug_start - 0.1, p0.z), V(0, 1, 0)))
+        adds.append(hp)
+        cuts.append(place_shape(make_v3_slot_local(af, h_seat, 6.2, rh, rdeg, pinch, p_mid, cw), p0, -rad, (0, 1, 0)))
+        if nm.startswith('NutFrame'):
+            nut_30 = place_shape(make_hex_prism(4.0, 1.60, 30.0), p0, -rad, (0, 1, 0))
+            rotated_nuts[nm] = nut_30
+    sf_cur = sf_cur.fuse(Part.makeCompound(adds), 1e-5).cut(Part.makeCompound(cuts), 1e-5)
+    if not sf_cur.isValid() or len(sf_cur.Solids) != 1 or not all(s.isClosed() for s in sf_cur.Shells):
+        raise RuntimeError('ScreenFrame V3.2 实体无效')
+    log('ScreenFrame', round(sf_cur.Volume, 2), 'faces=', len(sf_cur.Faces))
+    return sf_cur, rotated_nuts
+
+
+def build_screen_retainer():
+    """V3.2 三点顶锁自补偿弹性压环：12点插舌 + 底部两颗 M2x6 螺钉 + 三处弹性压指。"""
+    cz = 47.0
+    y_ax = V(0, 1, 0)
+    ring = Part.makeCylinder(26.8, 2.20, V(0, -28.80, cz), y_ax).cut(
+        Part.makeCylinder(22.2, 2.60, V(0, -29.00, cz), y_ax)
+    )
+    ring = ring.cut(Part.makeBox(30.0, 3.0, 16.0, V(-15.0, -29.2, 16.0)))
+    tongue = Part.makeBox(7.6, 2.60, 10.55, V(-3.8, -29.20, 71.1))
+    sr = ring.fuse(tongue)
+
+    for sgn in (-1, 1):
+        ex, ez = sgn * 20.76, 17.35
+        ear = Part.makeCylinder(3.05, 1.75, V(ex, -28.35, ez), y_ax)
+        p1 = V(ex, -27.475, ez)
+        p2 = V(sgn * 15.8, -27.70, 27.6)
+        arm_dir = p2 - p1
+        bridge = Part.makeBox(4.4, 1.75, arm_dir.Length + 2.0, V(-2.2, -0.875, -1.0))
+        ang = math.degrees(math.atan2(arm_dir.x, arm_dir.z))
+        bridge.rotate(V(0, 0, 0), y_ax, ang)
+        bridge.translate(V(p1.x, -27.475, p1.z))
+        sr = sr.fuse(ear).fuse(bridge)
+
+    for sgn in (-1, 1):
+        sr = sr.cut(Part.makeCylinder(1.18, 4.0, V(sgn * 20.76, -29.5, 17.35), y_ax))
+
+    def make_spring_arm(x0, z0, x1, z1, y0_front=-28.80, y1_front=-31.12, thick_y=1.45, width=3.5):
+        dx, dz = x1 - x0, z1 - z0
+        ln = math.hypot(dx, dz)
+        nx, nz = -dz / ln * (width / 2.0), dx / ln * (width / 2.0)
+        pts0 = [V(x0 - nx, y0_front, z0 - nz), V(x0 + nx, y0_front, z0 + nz),
+                V(x0 + nx, y0_front + thick_y, z0 + nz), V(x0 - nx, y0_front + thick_y, z0 - nz)]
+        pts1 = [V(x1 - nx, y1_front, z1 - nz), V(x1 + nx, y1_front, z1 + nz),
+                V(x1 + nx, y1_front + thick_y, z1 + nz), V(x1 - nx, y1_front + thick_y, z1 - nz)]
+        arm = Part.makeLoft([Part.makePolygon(pts0 + pts0[:1]), Part.makePolygon(pts1 + pts1[:1])], True)
+        pad = Part.makeCylinder(width * 0.62, thick_y, V(x1, y1_front, z1), y_ax)
+        return arm.fuse(pad)
+
+    sr = sr.fuse(make_spring_arm(-11.5, 68.5, 0.0, 71.2))
+    sr = sr.fuse(make_spring_arm(11.5, 68.5, 0.0, 71.2))
+    sr = sr.fuse(make_spring_arm(-23.8, 43.0, -17.0, 29.0))
+    sr = sr.fuse(make_spring_arm(23.8, 43.0, 17.0, 29.0))
+    sr = sr.removeSplitter()
+    if not sr.isValid() or len(sr.Solids) != 1 or not all(s.isClosed() for s in sr.Shells):
+        raise RuntimeError('ScreenRetainer V3.2 实体无效')
+    log('ScreenRetainer', round(sr.Volume, 2), 'faces=', len(sr.Faces))
+    return sr
+
+
+def build_speaker_cup(sc0):
+    sc_plugs, sc_cuts = [], []
+    rotated_nuts = {}
+    for nm, cx, y0, cz, xdir, r_boss, af, h_seat, rh, pinch, rdeg, p_mid, cw in SC_CONFIGS:
+        p0 = V(cx, y0, cz)
+        old_sl = place_shape(
+            make_hex_prism(4.35, 1.95, 0.0).fuse(Part.makeBox(6.0, 4.35, 1.95, V(0, -2.175, 0))),
+            p0, xdir, (0, 1, 0),
+        )
+        boss_mask = Part.makeCylinder(r_boss, 2.0, V(cx, y0 - 0.02, cz), V(0, 1, 0))
+        plug = old_sl.common(boss_mask).cut(Part.makeCylinder(1.22, 2.2, V(cx, y0 - 0.1, cz), V(0, 1, 0)))
+        sc_plugs.append(plug)
+        sc_cuts.append(place_shape(make_v3_slot_local(af, h_seat, 6.2, rh, rdeg, pinch, p_mid, cw), p0, xdir, (0, 1, 0)))
+        if abs(rdeg) > 1e-3:
+            rotated_nuts[nm] = place_shape(make_hex_prism(4.0, 1.60, rdeg), p0, xdir, (0, 1, 0))
+    sc = sc0.fuse(Part.makeCompound(sc_plugs)).cut(Part.makeCompound(sc_cuts)).removeSplitter()
+    if not sc.isValid() or len(sc.Solids) != 1 or not all(s.isClosed() for s in sc.Shells):
+        raise RuntimeError('SpeakerBackCup V3 实体无效')
+    log('SpeakerBackCup', round(sc.Volume, 2), 'faces=', len(sc.Faces))
+    return sc, rotated_nuts
+
+
+def widen_upper_shells(shells):
+    """V3.4 方案 A：把左右上壳 4 处竖直螺丝井扩至底部 Ø6.20 mm + 上口喇叭口扩至 Ø10.0 mm（同步清理内侧薄唇），并保留内腔防晃卡叉。"""
+    out = {}
+    wells = {
+        'UpperRight': [(43.0, 4.0), (31.0, 30.0)],
+        'UpperLeft': [(-43.0, 4.0), (-31.0, 30.0)],
+    }
+    outer_safe = Part.makeSphere(46.8, V(0, 0, 39.65))
+    for nm in ('UpperLeft', 'UpperRight'):
+        sgn = -1 if nm == 'UpperLeft' else 1
+        cx_head = sgn * 32.0
+        fork = Part.makeBox(6.2, 10.0, 7.5, V(cx_head - 3.1, -11.0, 69.2)).common(outer_safe).cut(
+            Part.makeBox(3.4, 2.8, 4.2, V(cx_head - 1.7, -6.20, 68.5))
+        ).removeSplitter()
+        sh = shells[nm].copy().fuse(fork, 1e-5)
+        for wx, wy in wells[nm]:
+            ang_deg = math.degrees(math.atan2(wy, wx))
+            well = Part.makeCylinder(3.10, 30.0, V(wx, wy, 44.83), V(0, 0, 1))
+            cone = Part.makeCone(3.10, 5.00, 18.0, V(wx, wy, 48.0), V(0, 0, 1))
+            top_c = Part.makeCylinder(5.00, 10.0, V(wx, wy, 66.0), V(0, 0, 1))
+            # 清理原 R=3.40 凸台在 Z=[44.83, 47.50] 处的内侧 0.34 mm 薄边，保留完整 2.80 mm 沉头底板
+            inner_cyl = Part.makeCylinder(3.60, 3.0, V(wx, wy, 44.83), V(0, 0, 1))
+            half_box = Part.makeBox(10.0, 12.0, 4.0, V(-10.0, -6.0, 44.83))
+            half_box.rotate(V(0, 0, 0), V(0, 0, 1), ang_deg)
+            half_box.translate(V(wx, wy, 0))
+            inner_trim = inner_cyl.common(half_box)
+            sh = sh.cut(well.fuse(cone).fuse(top_c).fuse(inner_trim), 1e-5)
+        sh = sh.removeSplitter()
+        if not sh.isValid() or len(sh.Solids) != 1 or not all(s.isClosed() for s in sh.Shells):
+            raise RuntimeError(f'{nm} 扩井加卡叉后实体无效')
+        out[nm] = sh
+        log(nm, round(sh.Volume, 2), 'faces=', len(sh.Faces))
+    return out
+
+
+def widen_manual_arms(arm_l0, arm_r0):
+    """V3.4 重做左右摆臂：手球内芯放大至 Ø22.0 mm (R=11.0)、连杆加粗至 Ø5.6 mm，M2 防松螺母槽按 A 档扩至 4.75 mm。"""
+    y_ax = V(0, 1, 0)
+    # 在局部坐标系（相对 PIVOT_R=(39, -21, 26)）构造右摆臂，再镜像得左摆臂
+    shaft = Part.makeCylinder(3.2, 12.0, V(0.0, -9.5, 0.0), y_ax)
+    outside = Part.makeCylinder(3.3, 1.3, V(0.0, -2.65, 0.0), y_ax)
+    inside = Part.makeCylinder(2.45, 1.5, V(0.0, -2.75, 0.0), y_ax)
+    shaft = shaft.cut(outside.cut(inside))
+    flange = Part.makeCylinder(4.6, 4.6, V(0.0, -14.1, 0.0), y_ax)
+    p0, p1 = V(0.0, -13.1, 0.0), V(5.5, -20.5, -7.5)
+    d = p1.sub(p0)
+    L = d.Length
+    d.normalize()
+    stem = Part.makeCylinder(2.8, L, p0, d)
+    ball = Part.makeSphere(11.0, p1)
+    key = Part.makeBox(1.2, 0.7, 1.2, V(-2.9, 2.4, -0.6))
+    key.rotate(V(0, 0, 0), y_ax, 15.0)
+    res_r = shaft.fuse(flange).fuse(stem).fuse(ball).fuse(key)
+
+    bore = Part.makeCylinder(1.2, 17.5, V(0.0, -14.3, 0.0), y_ax)
+    af = 4.75
+    r = af / math.sqrt(3.0)
+    pts = [V(r * math.cos(math.pi * i / 3.0), -13.30, r * math.sin(math.pi * i / 3.0)) for i in range(6)]
+    pts.append(pts[0])
+    hp = Part.Face(Part.makePolygon(pts)).extrude(V(0.0, 3.00, 0.0))
+    ch = Part.makeBox(5.30, 3.00, 5.20, V(-2.65, -13.30, 0.0))
+    stitch = Part.makeCylinder(1.1, 24.0, V(-6.5, -20.5, -7.5), V(1, 0, 0))
+    res_r = res_r.cut(bore.fuse(hp).fuse(ch).fuse(stitch)).removeSplitter()
+    res_l = res_r.mirror(V(0, 0, 0), V(1, 0, 0)).removeSplitter()
+
+    out = {'ManualArmLeft': res_l, 'ManualArmRight': res_r}
+    for nm, res in out.items():
+        if not res.isValid() or len(res.Solids) != 1 or not all(s.isClosed() for s in res.Shells):
+            raise RuntimeError(f'{nm} Ø22 重建后实体无效')
+        log(nm, round(res.Volume, 2), 'faces=', len(res.Faces))
+    return out
+
+
+def build_manual_latches():
+    """V3.5 加固内侧防脱挡片：Ø6.4 mm 圆形底座 + 2.5 mm 厚 + 2.8 mm 宽实心尾翼 + 封闭式 1.6×1.6×0.85 mm 定位键坑。"""
+    y_ax = V(0, 1, 0)
+    core = Part.makeCylinder(3.2, 2.5, V(39.0, -18.5, 26.0), y_ax)
+    tail = Part.makeBox(5.6, 2.5, 2.8, V(33.4, -18.5, 24.6))
+    screw_hole = Part.makeCylinder(1.2, 3.0, V(39.0, -18.7, 26.0), y_ax)
+    key_pocket = Part.makeBox(1.6, 0.85, 1.6, V(35.9, -18.55, 25.2))
+    latch_r = core.fuse(tail).cut(screw_hole).cut(key_pocket)
+    latch_r.rotate(V(39.0, 0.0, 26.0), y_ax, 15.0)
+    latch_r = latch_r.removeSplitter()
+    latch_l = latch_r.mirror(V(0, 0, 0), V(1, 0, 0)).removeSplitter()
+    out = {'ManualLatchLeft': latch_l, 'ManualLatchRight': latch_r}
+    for nm, res in out.items():
+        if not res.isValid() or len(res.Solids) != 1 or not all(s.isClosed() for s in res.Shells):
+            raise RuntimeError(f'{nm} 加厚挡片实体无效')
+        log(nm, round(res.Volume, 2), 'faces=', len(res.Faces))
+    return out
+
+
+def build_tilt_cradle(lo, usb_plug):
+    """V3.5 超薄桌面 12° 仰角托座（Ø62.0 × 10.03 mm，后侧 18 mm Type-C 出线豁口，免支撑）。"""
+    cz = math.sqrt(47.5**2 - 22.5**2)
+    tilt_deg = -12.0
+    lo_sph = lo.common(Part.makeSphere(47.50, V(0, 0, cz)))
+
+    def _tilt(sh, z_shift):
+        s = sh.copy()
+        s.rotate(V(0, 0, cz), X_AXIS, tilt_deg)
+        s.translate(V(0, 0, z_shift))
+        return s
+
+    lo_tmp = lo_sph.copy()
+    lo_tmp.rotate(V(0, 0, cz), X_AXIS, tilt_deg)
+    z_shift = 1.0 - lo_tmp.BoundBox.ZMin
+    lo_t = _tilt(lo_sph, z_shift)
+    usb_t = _tilt(usb_plug, z_shift)
+
+    cradle = Part.makeCone(31.0, 29.8, 11.0, V(0, 0, 0))
+    cav_raw = Part.makeSphere(47.85, V(0, 0, cz)).common(Part.makeBox(120, 120, 120, V(-60, -60, -0.15)))
+    cradle = cradle.cut(_tilt(cav_raw, z_shift), 1e-5)
+    notch = Part.makeBox(18.0, 24.0, 15.0, V(-9.0, 12.0, 1.2))
+    cradle = cradle.cut(notch, 1e-5).removeSplitter()
+
+    if not cradle.isValid() or len(cradle.Solids) != 1 or not all(s.isClosed() for s in cradle.Shells):
+        raise RuntimeError('DesktopTiltCradle 实体无效')
+    v_lo = cradle.common(lo_t).Volume
+    v_usb = cradle.common(usb_t).Volume
+    d_usb = cradle.distToShape(usb_t)[0]
+    if v_lo > 1e-4 or v_usb > 1e-4:
+        raise RuntimeError(f'DesktopTiltCradle 干涉: lo={v_lo:.5f}, usb={v_usb:.5f}')
+    cradle_checks = {
+        'tilt_deg': 12.0,
+        'outer_d_mm': 62.0,
+        'height_mm': round(cradle.BoundBox.ZMax, 2),
+        'vs_tilted_lower_mm3': round(v_lo, 5),
+        'vs_tilted_usb_plug_mm3': round(v_usb, 5),
+        'usb_plug_clearance_mm': round(d_usb, 2),
+    }
+    log('DesktopTiltCradle', round(cradle.Volume, 2), cradle_checks)
+    return cradle, cradle_checks
+
+
+def validate_v3(src_shapes, v2_api, shells, hat, lo, sf, sr, hl_refs, sc, rotated_nuts, arms, latches, cradle, cradle_checks, arm_placements):
+    ur, ul = shells['UpperRight'], shells['UpperLeft']
+    hl_screen, hl_active, hl_fpc = hl_refs
+    modified = {
+        'LowerShell': lo, 'UpperLeft': ul, 'UpperRight': ur,
+        'ScreenFrame': sf, 'ScreenRetainer': sr, 'SpeakerBackCup': sc, 'HatReference': hat,
+        'ManualArmLeft': arms['ManualArmLeft'], 'ManualArmRight': arms['ManualArmRight'],
+        'ManualLatchLeft': latches['ManualLatchLeft'], 'ManualLatchRight': latches['ManualLatchRight'],
+        'DesktopTiltCradle': cradle,
+    }
+
+    # 1. 磁吸系统（HatReference / UpperLeft / UpperRight）完整装配干涉与竖直抬升检查
+    mag_pockets, _, driver_deltas, lift_path = v2_api['validate_geometry'](src_shapes, shells, hat)
+    log('validate step 1: magnet ok')
+
+    # 2. 全面静态干涉 + HL021 真实屏幕/排线/压环/防晃校验
+    sf_src_bb = src_shapes['ScreenFrame'].BoundBox
+    sf_new_bb = sf.BoundBox
+    bbox_delta = {
+        k: round(getattr(sf_new_bb, k) - getattr(sf_src_bb, k), 5)
+        for k in ('XMin', 'XMax', 'YMin', 'ZMin', 'ZMax')
+    }
+    if any(abs(v) > 0.005 for v in bbox_delta.values()):
+        raise RuntimeError(f'屏框外轮廓尺寸发生意外变化: {bbox_delta}')
+
+    for a, b in (('ScreenFrame', 'LowerShell'), ('ScreenFrame', 'UpperLeft'), ('ScreenFrame', 'UpperRight'),
+                 ('ScreenFrame', 'ScreenRetainer'), ('ScreenFrame', 'SpeakerBackCup'),
+                 ('LowerShell', 'UpperLeft'), ('LowerShell', 'UpperRight'), ('SpeakerBackCup', 'LowerShell'),
+                 ('SpeakerBackCup', 'UpperLeft'), ('SpeakerBackCup', 'UpperRight'),
+                 ('ScreenRetainer', 'LowerShell'), ('ScreenRetainer', 'UpperLeft'), ('ScreenRetainer', 'UpperRight'),
+                 ('ScreenRetainer', 'SpeakerBackCup'), ('ScreenRetainer', 'PCBPlaceholder')):
+        shp_b = modified.get(b, src_shapes.get(b))
+        v = vc(modified[a], shp_b)
+        if v > 1e-3:
+            raise RuntimeError(f'V3.2 静态干涉 {a} vs {b}: {v:.5f}')
+
+    screen_lock_checks = {
+        'sf_exterior_bbox_delta_mm': bbox_delta,
+        'sf_vs_hl_screen_mm3': round(vc(sf, hl_screen), 5),
+        'sf_vs_hl_active_mm3': round(vc(sf, hl_active), 5),
+        'sf_vs_hl_fpc_mm3': round(vc(sf, hl_fpc), 5),
+        'sr_vs_hl_fpc_mm3': round(vc(sr, hl_fpc), 5),
+        'sr_vs_sf_mm3': round(vc(sr, sf), 5),
+        'sr_vs_hl_screen_spring_preload_mm3': round(vc(sr, hl_screen), 4),
+    }
+    for k in ('sf_vs_hl_screen_mm3', 'sf_vs_hl_active_mm3', 'sf_vs_hl_fpc_mm3', 'sr_vs_hl_fpc_mm3', 'sr_vs_sf_mm3'):
+        if screen_lock_checks[k] > 1e-3:
+            raise RuntimeError(f'HL021 屏幕/压环干涉失败 {k}: {screen_lock_checks}')
+
+    # 上壳沿 -Z 直落装配连续间隙 + 屏框俯仰抗晃自锁校验
+    upper_drop = {}
+    for dz in (0.5, 1.5, 3.0, 6.0, 10.0):
+        ult = ul.copy(); ult.translate(V(0, 0, dz))
+        urt = ur.copy(); urt.translate(V(0, 0, dz))
+        v_u = max(vc(ult, sf), vc(urt, sf), vc(ult, lo), vc(urt, lo))
+        upper_drop[str(dz)] = round(v_u, 5)
+        if v_u > 1e-3:
+            raise RuntimeError(f'上壳直落装配干涉 dz={dz}: {v_u:.5f}')
+    pitch_lock = {}
+    for deg in (-0.5, 0.5):
+        sft = sf.copy()
+        sft.rotate(V(0, -25.0, 25.89), X_AXIS, deg)
+        hit = min(vc(sft, ul), vc(sft, ur))
+        pitch_lock[f'{deg:+.2f}deg'] = round(hit, 4)
+        if hit < 0.8:
+            raise RuntimeError(f'上沿防晃锁死强度不足 {deg}: {hit}')
+    screen_lock_checks['upper_drop_clearance_mm3'] = upper_drop
+    screen_lock_checks['bezel_pitch_lock_mm3'] = pitch_lock
+    log('validate step 2: HL021 cradle, top lock & anti-wobble forks ok', screen_lock_checks)
+
+    zone_map = {
+        'LowerShell': union_boxes([
+            Part.makeBox(16, 16, 10, V(pos[0] - 8, pos[1] - 8, pos[2] - 2))
+            for _, pos, *_ in LO_CONFIGS
+        ] + [
+            Part.makeBox(14, 18, 14, V(-46, -30, 19)),
+            Part.makeBox(14, 18, 14, V(32, -30, 19)),
+        ]),
+        'ScreenFrame': union_boxes([
+            Part.makeBox(14, 14, 14, V(
+                src_shapes[nm].BoundBox.Center.x - 7,
+                src_shapes[nm].BoundBox.Center.y - 7,
+                src_shapes[nm].BoundBox.Center.z - 7,
+            ))
+            for nm, *_ in SF_CONFIGS
+        ]),
+        'SpeakerBackCup': union_boxes([
+            Part.makeBox(14, 10, 10, V(cx - 7, y0 - 3, cz - 5))
+            for _, cx, y0, cz, *_ in SC_CONFIGS
+        ]),
+    }
+    local_new = {nm: modified[nm].common(z) for nm, z in zone_map.items()}
+    local_old = {nm: src_shapes[nm].common(z) for nm, z in zone_map.items()}
+    for nm in zone_map:
+        if (local_new[nm].isNull() or not local_new[nm].BoundBox.isValid() or local_new[nm].Volume < 1.0
+                or local_old[nm].isNull() or not local_old[nm].BoundBox.isValid() or local_old[nm].Volume < 1.0):
+            raise RuntimeError(f'局部包络求交为空或失效: {nm}')
+
+    unchanged_check = ('SpeakerRetainer', 'PCBPlaceholder', 'USBPlugEnvelope')
+    for m_nm in ('LowerShell', 'ScreenFrame', 'SpeakerBackCup'):
+        lm, lo_prev = local_new[m_nm], local_old[m_nm]
+        for o_nm in unchanged_check:
+            v = vc(lm, src_shapes[o_nm])
+            v_old = vc(lo_prev, src_shapes[o_nm])
+            if v > 1e-4 and v - v_old > 1e-4:
+                raise RuntimeError(f'V3 局部新增干涉 {m_nm}_vs_{o_nm}: {v:.5f}')
+
+    # 检查上壳顶部 4 处螺丝沉头井至少 Ø4.60 mm 畅通，双手摆臂与扩宽转轴孔无干涉且外端 M2 防松螺母直落到底
+    upper_well_checks = {}
+    for sh_nm, scr_list in (('UpperRight', (('ShellScrew1', 43.0, 4.0), ('ShellScrew3', 31.0, 30.0))),
+                            ('UpperLeft', (('ShellScrew2', -43.0, 4.0), ('ShellScrew4', -31.0, 30.0)))):
+        for scr_nm, wx, wy in scr_list:
+            v = vc(modified[sh_nm], src_shapes[scr_nm])
+            vw = vc(modified[sh_nm], Part.makeCylinder(2.30, 22.0, V(wx, wy, 44.85), V(0, 0, 1)))
+            if v > 1e-4 or vw > 1e-4:
+                raise RuntimeError(f'{sh_nm} 与 {scr_nm} 沉头井干涉: scr={v:.5f}, wellØ4.6={vw:.5f}')
+            upper_well_checks[scr_nm] = {'well_4.6mm_overlap_mm3': round(vw, 5)}
+
+    hand_checks = {}
+    nut_lock_r = 4.0 / math.sqrt(3.0)
+    npts = [V(nut_lock_r * math.cos(math.pi * i / 3.0), -13.0, nut_lock_r * math.sin(math.pi * i / 3.0)) for i in range(6)]
+    npts.append(npts[0])
+    nut_lock = Part.Face(Part.makePolygon(npts)).extrude(V(0.0, 2.40, 0.0))
+    for side in ('Left', 'Right'):
+        sx = -39.0 if side == 'Left' else 39.0
+        pivot = V(sx, 0.0, 26.0)
+        arm_g0 = arms['ManualArm' + side].transformed(arm_placements[side].toMatrix())
+        latch_g0 = latches['ManualLatch' + side]
+        rot_sign = 1.0 if side == 'Left' else -1.0  # Right rotates -30 deg around +Y
+        rot_results = {}
+        for mag_ang in (0.0, 15.0, 30.0):
+            ang = rot_sign * mag_ang
+            ag = arm_g0.copy()
+            lg = latch_g0.copy()
+            if abs(ang) > 1e-3:
+                ag.rotate(pivot, V(0, 1, 0), ang)
+                lg.rotate(pivot, V(0, 1, 0), ang)
+            va_ls = vc(ag, lo)
+            va_sf = vc(ag, sf)
+            vl_ls = vc(lg, lo)
+            rot_results[f'{mag_ang:.0f}deg'] = {
+                'arm_vs_lower_mm3': round(va_ls, 5),
+                'arm_vs_sf_mm3': round(va_sf, 5),
+                'latch_vs_lower_mm3': round(vl_ls, 5),
+                'z_min_mm': round(ag.BoundBox.ZMin, 2),
+            }
+            if va_ls > 1e-4 or va_sf > 1e-4 or vl_ls > 1e-4:
+                raise RuntimeError(f'{side} 摆动 {mag_ang}deg 干涉: {rot_results[f"{mag_ang:.0f}deg"]}')
+        stop_hits = {}
+        for mag_ang in (-5.0, 35.0):
+            lg = latch_g0.copy()
+            lg.rotate(pivot, V(0, 1, 0), rot_sign * mag_ang)
+            stop_hits[f'{mag_ang:+.0f}deg'] = round(vc(lg, lo), 4)
+            if stop_hits[f'{mag_ang:+.0f}deg'] < 0.1:
+                raise RuntimeError(f'{side} 限位未生效 {mag_ang}deg: {stop_hits}')
+        sweep_hits = []
+        for zoff in (5.0, 3.0, 1.5, 0.0):
+            nt = nut_lock.copy()
+            nt.translate(V(0.0, 0.0, zoff))
+            sweep_hits.append(round(vc(arms['ManualArm' + side], nt), 5))
+        if any(h > 1e-4 for h in sweep_hits):
+            raise RuntimeError(f'ManualArm{side} 防松螺母槽干涉: {sweep_hits}')
+        v_bore = vc(lo, Part.makeCylinder(3.35, 10.0, V(sx, -27.0, 26.0), V(0, 1, 0)))
+        if v_bore > 1e-4:
+            raise RuntimeError(f'LowerShell {side} 转轴孔 Ø6.70mm 校验干涉: {v_bore:.5f}')
+        hand_checks[side] = {
+            'bore_6.70mm_overlap_mm3': round(v_bore, 5),
+            'rotation_clearance': rot_results,
+            'stop_engagement_mm3': stop_hits,
+            'locknut_sweep_max_mm3': max(sweep_hits),
+        }
+
+    # 3. 全部 15 颗螺母按实际就位角度连续推入（x=6.0 → 0.0）零干涉 + 螺钉无干涉
+    screw_map = {
+        'NutShell1': ('LowerShell', 'ShellScrew1'), 'NutShell2': ('LowerShell', 'ShellScrew2'),
+        'NutShell3': ('LowerShell', 'ShellScrew3'), 'NutShell4': ('LowerShell', 'ShellScrew4'),
+        'NutPCB1': ('LowerShell', 'PCBScrew1'), 'NutPCB2': ('LowerShell', 'PCBScrew2'), 'NutPCB3': ('LowerShell', 'PCBScrew3'),
+        'NutSpeakerMount1': ('LowerShell', 'SpeakerMountScrew1'), 'NutSpeakerMount2': ('LowerShell', 'SpeakerMountScrew2'),
+        'NutFrame1': ('ScreenFrame', 'FrameScrew1'), 'NutFrame2': ('ScreenFrame', 'FrameScrew2'),
+        'NutScreenClip1': ('ScreenFrame', 'ClipScrew1'), 'NutScreenClip2': ('ScreenFrame', 'ClipScrew2'),
+        'NutSpeakerRing1': ('SpeakerBackCup', 'SpeakerRingScrew1'), 'NutSpeakerRing2': ('SpeakerBackCup', 'SpeakerRingScrew2'),
+    }
+    lo_nut_map = {nm: place_shape(make_hex_prism(4.0, 1.60, rdeg), V(*pos), xdir, (0, 0, 1))
+                  for nm, pos, xdir, r_boss, af, h_seat, rh, pinch, rdeg, p_mid, cw in LO_CONFIGS}
+    nut_checks = {}
+    for nut_nm, (host_nm, scr_nm) in screw_map.items():
+        host_loc = local_new[host_nm]
+        nut_shp = lo_nut_map.get(nut_nm, rotated_nuts.get(nut_nm, src_shapes[nut_nm]))
+        nut_ol = round(vc(host_loc, nut_shp), 5)
+        scr_ol = round(vc(host_loc, src_shapes[scr_nm]), 5)
+        nut_checks[nut_nm] = {'seated_nut_overlap_mm3': nut_ol, 'screw_overlap_mm3': scr_ol}
+        if nut_ol > 1e-4 or scr_ol > 1e-4:
+            raise RuntimeError(f'{nut_nm} 配合干涉: {nut_checks[nut_nm]}')
+
+    # 对 15 处螺母槽逐一做“按最终就位姿态从槽口外(x=6.0)连续推至槽底(x=0.0)”的零干涉验证
+    sweep_verification = {}
+    slide_0 = make_hex_prism(4.0, 1.60, 0.0)
+    slide_30 = make_hex_prism(4.0, 1.60, 30.0)
+    sweep_xs = (6.0, 5.0, 4.0, 3.0, 2.55, 2.25, 1.5, 0.75, 0.0)
+    for nm, pos, xdir, r_boss, af, h_seat, rh, pinch, rdeg, p_mid, cw in LO_CONFIGS:
+        p0 = V(*pos); xd = V(xdir); xd.normalize()
+        slide_shape = slide_30 if abs(rdeg) > 1e-3 else slide_0
+        max_ol = max(vc(local_new['LowerShell'], place_shape(slide_shape, p0 + xd * sx, xd, (0, 0, 1))) for sx in sweep_xs)
+        sweep_verification[nm] = {'af_mm': af, 'chute_w_mm': cw, 'rot_deg': rdeg, 'max_sweep_overlap_mm3': round(max_ol, 5)}
+        if max_ol > 1e-4:
+            raise RuntimeError(f'{nm} 连续推入干涉: {sweep_verification[nm]}')
+    for nm, r_nom, ang_deg, y0, old_rot, af, h_seat, rh, pinch, rdeg, p_mid, chute_len, cw in SF_CONFIGS:
+        a = math.radians(ang_deg); rad = V(math.cos(a), 0, -math.sin(a))
+        c_nut = src_shapes[nm].BoundBox.Center
+        p0 = V(c_nut.x, y0, c_nut.z)
+        slide_shape = slide_30 if abs(rdeg) > 1e-3 else slide_0
+        max_ol = max(vc(local_new['ScreenFrame'], place_shape(slide_shape, p0 - rad * sx, -rad, (0, 1, 0))) for sx in sweep_xs)
+        sweep_verification[nm] = {'af_mm': af, 'chute_w_mm': cw, 'rot_deg': rdeg, 'max_sweep_overlap_mm3': round(max_ol, 5)}
+        if max_ol > 1e-4:
+            raise RuntimeError(f'{nm} 连续推入干涉: {sweep_verification[nm]}')
+    for nm, cx, y0, cz, xdir, r_boss, af, h_seat, rh, pinch, rdeg, p_mid, cw in SC_CONFIGS:
+        p0 = V(cx, y0, cz); xd = V(xdir); xd.normalize()
+        slide_shape = slide_30 if abs(rdeg) > 1e-3 else slide_0
+        max_ol = max(vc(local_new['SpeakerBackCup'], place_shape(slide_shape, p0 + xd * sx, xd, (0, 1, 0))) for sx in sweep_xs)
+        sweep_verification[nm] = {'af_mm': af, 'chute_w_mm': cw, 'rot_deg': rdeg, 'max_sweep_overlap_mm3': round(max_ol, 5)}
+        if max_ol > 1e-4:
+            raise RuntimeError(f'{nm} 连续推入干涉: {sweep_verification[nm]}')
+
+    # 复用已缓存的 local_new / local_old 检查 Driver 通道增量
+    for nm, shp in src_shapes.items():
+        if 'Driver' not in nm:
+            continue
+        for m_nm in ('LowerShell', 'ScreenFrame', 'SpeakerBackCup'):
+            if shp.BoundBox.intersect(zone_map[m_nm].BoundBox):
+                d = round(vc(local_new[m_nm], shp) - vc(local_old[m_nm], shp), 5)
+                if abs(d) > 1e-4:
+                    driver_deltas[f'{m_nm}_vs_{nm}'] = d
+    log('validate step 3: all swept-nut/well/hand/driver checks ok')
+
+    return modified, nut_checks, sweep_verification, upper_well_checks, hand_checks, mag_pockets, driver_deltas, lift_path, screen_lock_checks
+
+
+def export_v3_stls(modified):
+    stl_report = {}
+    for obj_nm, (fname, rot_x, lin, ang) in STLS.items():
+        shp = modified[obj_nm].copy()
+        if rot_x:
+            shp.rotate(V(), X_AXIS, rot_x)
+        m = MeshPart.meshFromShape(Shape=shp, LinearDeflection=lin, AngularDeflection=ang, Relative=False)
+        m.translate(0, 0, -m.BoundBox.ZMin)
+        out_path = os.path.join(OUT, fname)
+        m.write(out_path)
+        rb = Mesh.Mesh(out_path)
+        removed_slivers = 0
+        if rb.countComponents() > 1:
+            comps = sorted(rb.getSeparateComponents(), key=lambda c: c.CountFacets, reverse=True)
+            main, flakes = comps[0], comps[1:]
+            if (sum(c.CountFacets for c in flakes) <= 12 and main.isSolid() and not main.hasNonManifolds()
+                    and all(c.BoundBox.DiagonalLength < 0.3 and abs(c.Volume) < 0.001 for c in flakes)):
+                removed_slivers = sum(c.CountFacets for c in flakes)
+                main.write(out_path)
+                rb = Mesh.Mesh(out_path)
+        bb = rb.BoundBox
+        info = {
+            'file': fname,
+            'rotation_x_deg': rot_x,
+            'bytes': os.path.getsize(out_path),
+            'solid': rb.isSolid(),
+            'components': rb.countComponents(),
+            'nonmanifold': rb.hasNonManifolds(),
+            'facets': rb.CountFacets,
+            'z_min_mm': round(bb.ZMin, 5),
+            'bbox_mm': [round(bb.XLength, 3), round(bb.YLength, 3), round(bb.ZLength, 3)],
+            'volume_mm3': round(rb.Volume, 2),
+            'discarded_sliver_facets': removed_slivers,
+        }
+        if not info['solid'] or info['components'] != 1 or info['nonmanifold'] or abs(info['z_min_mm']) > 0.001:
+            raise RuntimeError(f'{obj_nm} STL 未通过闭环校验: {info}')
+        stl_report[obj_nm] = info
+        log('STL', obj_nm, info)
+    return stl_report
+
+
+def run_build(preloaded_shapes=None, preloaded_sf_pre=None):
+    verify_inputs_and_outputs()
+    os.makedirs(OUT, exist_ok=True)
+    v2_api = runpy.run_path(V2_MACRO, run_name='livis_v2_ref')
+    work = tempfile.mkdtemp(prefix='livis_v3_build_')
+    try:
+        copy = os.path.join(work, 'build_v3.FCStd')
+        shutil.copy2(SOURCE, copy)
+
+        if preloaded_shapes is not None:
+            src_shapes = preloaded_shapes
+            arm_placements = {
+                'Left': App.Placement(V(-39, -21, 26), App.Rotation()),
+                'Right': App.Placement(V(39, -21, 26), App.Rotation()),
+            }
+        else:
+            sd = App.openDocument(SOURCE, hidden=True)
+            try:
+                src_shapes = {o.Name: o.Shape.copy() for o in sd.Objects
+                              if hasattr(o, 'Shape') and o.Shape and not o.Shape.isNull()}
+                arm_placements = {
+                    'Left': sd.getObject('ManualLeft').Placement.copy(),
+                    'Right': sd.getObject('ManualRight').Placement.copy(),
+                }
+            finally:
+                App.closeDocument(sd.Name)
+
+        if preloaded_sf_pre is not None:
+            sf_pre = preloaded_sf_pre
+        else:
+            sf_doc = App.openDocument(SOURCE_SF_PRE, hidden=True)
+            try:
+                sf_pre = sf_doc.getObject('ScreenFrame').Shape.copy()
+            finally:
+                App.closeDocument(sf_doc.Name)
+
+        # 1. 磁吸系统（沿用 v2 验证几何，并扩宽顶部 4 处螺丝沉头井）
+        shells_raw, shell_checks = v2_api['build_shells'](src_shapes)
+        shells = widen_upper_shells(shells_raw)
+        hat, pod_info, bbox_expand = v2_api['build_hat'](src_shapes)
+        mags = v2_api['make_magnet_placeholders']()
+
+        # 2. 15 处顺滑螺母槽 & 屏框/压环 V3.2 零外观改动锁屏+上沿防晃 & 双手转轴/防松螺母槽放宽
+        lo = build_lower_shell(src_shapes['LowerShell'])
+        sf, rotated_sf_nuts = build_screen_frame(sf_pre, src_shapes)
+        sr = build_screen_retainer()
+        hl_refs = make_hl021_references()
+        sc, rotated_sc_nuts = build_speaker_cup(src_shapes['SpeakerBackCup'])
+        arms = widen_manual_arms(src_shapes['ManualArmLeft'], src_shapes['ManualArmRight'])
+        latches = build_manual_latches()
+        cradle, cradle_checks = build_tilt_cradle(lo, src_shapes['USBPlugEnvelope'])
+        rotated_nuts = {**rotated_sf_nuts, **rotated_sc_nuts}
+
+        # 3. 全面检查与 STL 导出（包含连续扫掠推入、上壳直落与抗晃锁定、Ø22 手臂限位、12° 托座验证）
+        modified, nut_checks, sweep_verif, well_checks, hand_checks, mag_pockets, driver_deltas, lift_path, screen_lock_checks = validate_v3(
+            src_shapes, v2_api, shells, hat, lo, sf, sr, hl_refs, sc, rotated_nuts, arms, latches, cradle, cradle_checks, arm_placements
+        )
+        stl_report = export_v3_stls(modified)
+
+        def write_doc():
+            doc = App.openDocument(copy)
+            try:
+                labels = {
+                    'LowerShell': '01 下壳｜V3.5：9处A档4.75mm敞口滑槽 + PCB柱加粗 + 光滑球面 + 实心手座与扇形限位',
+                    'UpperLeft': '02 左上壳｜V3.5：磁吸盲孔×2 + Ø6.2~10mm扩口螺丝井 + 上沿榫叉',
+                    'UpperRight': '03 右上壳｜V3.5：磁吸盲孔×2 + Ø6.2~10mm扩口螺丝井 + 上沿榫叉',
+                    'ScreenFrame': '04 屏框｜V3.5：Ø66.3敞口腔 + 腔外12点顶锁槽 + 上沿榫头',
+                    'ScreenRetainer': '05 屏幕压环｜V3.5：加长12点插舌 + 三点弹性压指',
+                    'SpeakerBackCup': '06 喇叭完整背腔｜V3.5：2处5.05mm宽30°敞口压环槽',
+                    'ManualArmLeft': '08 左摆臂＋Ø22手球内芯｜V3.5：A档4.75mm防松螺母槽',
+                    'ManualLatchLeft': '09 左内侧防脱挡片｜V3.5：Ø6.4底座+2.5mm厚+封闭键坑',
+                    'ManualArmRight': '10 右摆臂＋Ø22手球内芯｜V3.5：A档4.75mm防松螺母槽',
+                    'ManualLatchRight': '11 右内侧防脱挡片｜V3.5：Ø6.4底座+2.5mm厚+封闭键坑',
+                    'HatReference': '12 可拆帽骨架｜光滑NURBS｜四象限磁吸柱+前防倾支点',
+                    'DesktopTiltCradle': '13 桌面12°仰角托座｜V3.5：Ø62×10.03mm超薄环+Type-C豁口',
+                }
+                for nm, shp in modified.items():
+                    obj = doc.getObject(nm)
+                    if obj is None:
+                        obj = doc.addObject('Part::Feature', nm)
+                    obj.Shape = shp
+                    obj.Label = labels[nm]
+                    if 'UsageNote' not in obj.PropertiesList:
+                        obj.addProperty('App::PropertyString', 'UsageNote', '说明')
+                cradle_obj = doc.getObject('DesktopTiltCradle')
+                if cradle_obj and hasattr(cradle_obj, 'ViewObject') and cradle_obj.ViewObject:
+                    cradle_obj.ViewObject.Visibility = False
+                for lnm in ('ManualLatchLeft', 'ManualLatchRight'):
+                    lo_obj = doc.getObject(lnm)
+                    if lo_obj:
+                        lo_obj.UsageNote = 'V3.5：Ø6.4 mm 圆形底座 + 2.5 mm 厚 + 2.8 mm 宽尾翼 + 封闭式 1.6×1.6×0.85 mm 定位键坑，兼容原 M2×18 螺丝。'
+                doc.getObject('DesktopTiltCradle').UsageNote = 'V3.5：独立桌面 12° 仰角超薄托座（Ø62×10.03 mm），后侧 18 mm Type-C 豁口，免支撑打印（默认隐藏以免与平视总装重叠）。'
+
+                doc.getObject('ScreenEnvelope').Shape = hl_refs[0]
+                doc.getObject('ScreenEnvelope').Label = '真实屏幕参考｜HL021BWV9153AGT Ø59.90×3.06｜不打印'
+                doc.getObject('ScreenActive').Shape = hl_refs[1]
+                doc.getObject('ScreenActive').Label = '显示有效区参考｜Ø52.92（TP VA Ø53.32）｜不打印'
+                doc.getObject('FPCEnvelope').Shape = hl_refs[2]
+                doc.getObject('FPCEnvelope').Label = '排线参考｜9.5mm居中排线+右侧CST816触控翼｜不打印'
+                for pad_nm in ('SoftPad1', 'SoftPad2', 'SoftPad3'):
+                    po = doc.getObject(pad_nm)
+                    if po:
+                        po.Label = f'{pad_nm}｜V3.2起已由弹性压指替代（可不贴或选贴薄垫）'
+                        if hasattr(po, 'ViewObject') and po.ViewObject:
+                            po.ViewObject.Visibility = False
+
+                doc.getObject('LowerShell').UsageNote = (
+                    'V3.2：全部 9 处螺母槽统一实测 B 档 4.50 mm + 45° 防堵敞口（去除硬卡死凸包，保留实心底托不掉球肚），'
+                    'PCB 细柱扩至 r=3.80 mm，左右双手转轴孔扩至 Ø6.75 mm 抵消卧式垂丝。'
+                )
+                doc.getObject('ScreenFrame').UsageNote = (
+                    'V3.2 零外观改动：内部新增 Ø60.16 mm 定心圈+8筋适配 HL021 Ø59.90×3.06 屏幕，底部留中心排线+触控翼让位口；'
+                    '12点内置压环锁槽；Frame1/2背面座垫平消除0.4mm间隙；上沿双榫头嵌入上壳卡叉彻底止晃。'
+                )
+                doc.getObject('ScreenRetainer').UsageNote = (
+                    'V3.2：12点锁定舌插牢屏框顶槽 + 底部两颗M2×6直接夹紧 + 三处弹性悬臂压指落在 BL Ø55.92 实心背圈，'
+                    '兼容 2.86~3.26 mm 屏幕公差及可选 0.4 mm 薄垫。'
+                )
+                doc.getObject('SpeakerBackCup').UsageNote = (
+                    'V3.2：2 处压环螺母槽保持 30° 旋转增厚腔内壁（0.85 mm），外向滑道扩至 5.05 mm 并去卡点，30° 直推到底零干涉。'
+                )
+                doc.getObject('UpperLeft').UsageNote = doc.getObject('UpperRight').UsageNote = (
+                    'V3.2：内腔 2 处 Ø10.3×4.45 磁吸盲孔（外留 0.75 mm）+ Ø4.65 mm 螺丝井 + 上沿内部防晃榫叉（外壳外观不变）。'
+                )
+                doc.getObject('ManualArmLeft').UsageNote = doc.getObject('ManualArmRight').UsageNote = (
+                    'V3.2：外侧隐藏 M2 防松螺母口袋扩宽至 4.55 mm（落槽宽度 5.30 mm），手推即可轻松就位。'
+                )
+                doc.getObject('HatReference').UsageNote = (
+                    '帽磁吸 v2：光滑 NURBS 外壁；4 处局部磁吸柱 + 2 处前防倾支点，间距 R47.5 留 0.15 mm，'
+                    '端面总间距 1.00 mm；配壳顶毛绒套开窗与帽外包布。'
+                )
+
+                for nut_nm, nut_shp in rotated_nuts.items():
+                    no = doc.getObject(nut_nm)
+                    no.Shape = nut_shp
+                    no.Label = f'M2 六角螺母 {nut_nm}｜V3.2 30°顺滑直入'
+
+                grp = doc.addObject('App::DocumentObjectGroup', 'HatMagnetHardware')
+                grp.Label = '帽磁吸磁铁占位｜Ø10×4×8｜不打印'
+                for o_name, o_lbl, o_shp in mags:
+                    mo = doc.addObject('Part::Feature', o_name)
+                    mo.Label = o_lbl
+                    mo.Shape = o_shp
+                    if hasattr(mo, 'ViewObject') and mo.ViewObject:
+                        mo.ViewObject.ShapeColor = (0.85, 0.20, 0.18) if 'Shell' in o_name else (0.95, 0.72, 0.15)
+                    grp.addObject(mo)
+
+                doc.Label = 'Livis 95mm｜整机优化 V3.5（定型版：A档螺母槽 + 扩口螺丝井 + 加固Ø22双手 + 12°超薄托座）'
+                doc.recompute()
+                doc.saveAs(MODEL)
+                log('MODEL SAVED:', MODEL)
+            finally:
+                App.closeDocument(doc.Name)
+                shutil.rmtree(work, ignore_errors=True)
+
+        report = {
+            'version': 'V3.5',
+            'sources': {
+                'latest': {'path': SOURCE, 'sha256': EXPECTED_SOURCE},
+                'screen_frame_pre': {'path': SOURCE_SF_PRE, 'sha256': EXPECTED_SF_PRE},
+            },
+            'model': MODEL,
+            'date': time.strftime('%Y-%m-%d %H:%M:%S'),
+            'screen_datasheet_used': '实物 ~Ø66 mm 圆屏（参考图 HL021BWV9153AGT 为裸玻璃 Ø59.90）',
+            'changes_summary': {
+                'magnet_mount': '沿用 帽磁吸_v2（光滑 NURBS 48面，四象限 Ø10×4×4对，端面间距 1.00 mm，前侧双锥支点）',
+                'upper_shells': '顶部 4 处螺丝井扩宽为 Ø6.20~10.0 mm 喇叭口（保留 2.80 mm 螺钉承压台）；内腔两侧保留与屏框配合的 -Z 垂直榫叉',
+                'screen_frame': '恢复纯 Ø66.3 mm 敞口屏幕腔 + 腔外 12 点隐藏式顶舌插槽（Z_min=80.25）+ 上沿防晃双榫头',
+                'screen_retainer': '加长 12 点插舌 (+1.35 mm) + 三点弹性压指 + 底部 M2×6 直接夹紧',
+                'lower_shell': '9 处实测 A 档 4.75×2.25 mm 螺母槽（实心底托不掉球肚）；PCB1/2/3 加粗至 Ø8.6 mm 并下沉至 Z=7.30；外球面 4 处凸包修平至 R47.50；手部改一体实心轴套 Ø11.6 + ±39°..±100° 上下扇形限位',
+                'speaker_cup': '2 处 30° 旋转槽保 0.85 mm 内壁，滑道 5.05 mm + 45° 敞口',
+                'manual_arms': '手球内芯扩大至 Ø22.0 mm，摆臂加粗至 Ø5.6 mm，外侧 A 档 4.75 mm 防松螺母槽',
+                'manual_latches': 'Ø6.4 mm 圆形底座 + 2.5 mm 厚 + 2.8 mm 宽实心尾翼 + 封闭式 1.6×1.6×0.85 mm 定位键坑',
+                'desktop_tilt_cradle': '独立 12° 仰角超薄托座 Ø62.0×10.03 mm，后侧 18 mm Type-C 出线豁口，免支撑',
+            },
+            'shapes': {
+                nm: {
+                    'valid': shp.isValid(),
+                    'solids': len(shp.Solids),
+                    'closed': all(s.isClosed() for s in shp.Shells),
+                    'faces': len(shp.Faces),
+                    'volume_mm3': round(shp.Volume, 2),
+                }
+                for nm, shp in modified.items()
+            },
+            'screen_and_bezel_lock_checks': screen_lock_checks,
+            'desktop_tilt_cradle_checks': cradle_checks,
+            'nut_and_screw_checks': nut_checks,
+            'swept_nut_insertion_checks': sweep_verif,
+            'upper_screw_well_checks': well_checks,
+            'manual_hand_checks': hand_checks,
+            'magnet_pockets': mag_pockets,
+            'pods_and_pads': pod_info,
+            'driver_path_volume_delta_mm3': driver_deltas,
+            'sampled_hat_lift_mm': lift_path,
+            'stl': stl_report,
+            'unchanged_parts_from_整机打印STL': [
+                '07_喇叭前压环_1.5mm凸台_背面朝上.stl',
+            ],
+            'slicing_advice': (
+                '在 Bambu Studio 中可开启树状自动支撑（仅构建板 support_on_build_plate_only=1，阈值 30°），'
+                '全部 15 处螺母槽 45° 敞口可直接桥接零支撑；13_桌面12度仰角托座可完全免支撑打印。'
+            ),
+            'limitations': [
+                '屏幕外径以用户实物（~Ø66 mm）为准；磁铁吸力与外壳毛绒包布开窗仍按实装微调。',
+            ],
+        }
+        return write_doc, report
+    except Exception:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+
+
+if __name__ == '__main__':
+    write_fn, rep = run_build()
+    write_fn()
+    with open(REPORT, 'x', encoding='utf-8') as f:
+        json.dump(rep, f, ensure_ascii=False, indent=2)
+    log('DONE')
